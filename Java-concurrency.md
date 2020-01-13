@@ -39,7 +39,56 @@ while(server is active){
 #### context switching 비용
 한 thread에서 다른 thread로 전환할 때, CPU는 현재 thread의 로컬 데이터, 프로그램 포인터 등을 저장하고 다음 실행될 thread의 로컬 데이터, 프로그램 포인터 등을 불러와야 함
 #### 자원 소비 증가
-thread는 CPU시간 뿐만 아니라 local stack을 유지하기 위한 메모리도 필요함
+thread는 CPU시간 뿐만 아니라 local stack을 유지하기 위한 메모리도 필요함. 아래의 코드에서 thread를 100개 만들었을 때와 10개 만들었을 때의 memory 사용량을 대략적으로 비교했을 때, 그 차이가 큰 것으로 확인함
+~~~java
+public class thread extends Thread {
+    public void run()
+    {
+        System.out.println("Used Memory : " + (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()));
+    }
+}
+
+class ExtendingExample
+{
+    public static void main(String args[])
+    {
+        long preUseMemory = (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory());
+
+        thread[] threads = new thread[100];
+
+        for(int i = 0; i < 10; i++)
+            threads[i] = new thread();
+
+        for(int i = 0; i < 10; i++) {
+            threads[i].start();
+        }
+    }
+}
+~~~
+#### thread 10개 만든 경우
+~~~
+Used Memory : 4489976
+Used Memory : 5077224
+Used Memory : 4196352
+Used Memory : 3441400
+Used Memory : 3735024
+Used Memory : 4783600
+Used Memory : 3147776
+Used Memory : 4028648
+~~~
+#### thread 100개 만든 경우
+~~~
+Used Memory : 24332160
+Used Memory : 5459840
+Used Memory : 11075056
+Used Memory : 7929328
+Used Memory : 19089280
+Used Memory : 24334208
+Used Memory : 19093376
+Used Memory : 13324160
+Used Memory : 20139904
+~~~
+
 
 # 2. Thread in java
 ### 1) 생성
@@ -244,6 +293,7 @@ java program이 시작되면, 한 thread가 바로 실행되는데 이를 main t
 - main thread의 기본 우선순위는 5이고, main thread로부터 상속 받은 thread들도 같은 우선순위 값을 가짐
 
 # 3. thread 안전성 & 공유 자원
+다수의 thread에 의한 동시 호출에서 안정성이 보장되는 코드를 thread-safe라고 함
 ### 1) 지역변수
 지역변수는 각 thread의 stack에 저장되기 때문에 지역변수는 thread 간에 공유되지 않음. 즉, 모든 기본형 지역변수는 thread-safe
 ### 2) 지역 객체 참조
@@ -434,6 +484,7 @@ synchronized method는 thread interference나 memory consistency error를 막는
 #### 예시
 - reference variable 또는 primitive variable(단, long, double 제외)에 대한 read/write
 - volatile variable에 대한 read/write  
+ 
 atomic action이 interleave 될 수는 없기 때문에 thread interference에 대한 걱정은 없지만, memory consistency error는 여전히 발생 가능함  
 #### volatile 변수 사용
 한 thread가 volatile 변수를 수정할 때, 이 변수만이 main memory로 저장되는 것이 아니라, 이 thread가 volatile 변수를 수정하기 전에 수정한 모든 변수를 함께 main memory에 저장. 그리고 thread가 volatile 변수를 main memory에서 읽어들일 때, volatile 변수를 수정하면서 main memory로 함께 저장된 다른 모든 변수들도 main memory로부터 읽어들임  
