@@ -1,4 +1,363 @@
-# 1. Synchronization
+# 1. Multithreading
+### 1) 개념
+다수의 thread를 동시에 실행하는 것을 multithreading이라고 함
+### 2) 장점
+#### 향상된 자원 활용성
+multithreading 이전. 읽기 작업에서는 디스크가 데이터를 읽는 것을 기다리는 데에 CPU시간 대부분을 소모하므로 작업의 순서를 바꿔 CPU 효율성을 높일 수 있음
+~~~
+  5 seconds reading file A
+  2 seconds processing file A
+  5 seconds reading file B
+  2 seconds processing file B
+-----------------------
+ 14 seconds total
+~~~
+multithreading 이후. fileB를 읽는 동안 CPU 프로세스가 fileA를 처리함으로써 효율성 개선
+~~~
+  5 seconds reading file A
+  5 seconds reading file B + 2 seconds processing file A
+  2 seconds processing file B
+-----------------------
+ 12 seconds total
+~~~
+#### 프로그램 반응성 향상
+여러 port로 사용자의 요청을 받는 server 어플리케이션에서, single thread를 이용하면 다음과 같음. 어떤 요청을 처리하는 데 시간이 오래 걸리면, 그동안은 새로운 client의 요청을 받을 수 없기 때문에 반응성이 안 좋음
+~~~
+ while(server is active){
+    listen for request
+    process request
+  }
+~~~
+listening thread와 worker thread를 따로 두면, listening thread가 요청 받은 것을 바로 worker thread에게 맡기고 요청 대기 상태로 돌아감으로써 반응성 향상 가능
+~~~
+while(server is active){
+    listen for request
+    hand request to worker thread
+  }
+~~~
+### 3) 단점
+#### context switching 비용
+한 thread에서 다른 thread로 전환할 때, CPU는 현재 thread의 로컬 데이터, 프로그램 포인터 등을 저장하고 다음 실행될 thread의 로컬 데이터, 프로그램 포인터 등을 불러와야 함
+#### 자원 소비 증가
+thread는 CPU시간 뿐만 아니라 local stack을 유지하기 위한 메모리도 필요함
+
+# 2. Thread in java
+### 1) 생성
+#### Thread creation by extending Thread class
+~~~java
+class Count extends Thread
+{
+   Count()
+   {
+     super("my extending thread");
+     System.out.println("my thread created" + this);
+     start();
+   }
+   public void run()
+   {
+     try
+     {
+        for (int i=0 ;i<10;i++)
+        {
+           System.out.println("Printing the count " + i);
+           Thread.sleep(1000);
+        }
+     }
+     catch(InterruptedException e)
+     {
+        System.out.println("my thread interrupted");
+     }
+     System.out.println("My thread run is over" );
+   }
+}
+class ExtendingExample
+{
+   public static void main(String args[])
+   {
+      Count cnt = new Count();
+      try
+      {
+         while(cnt.isAlive())
+         {
+           System.out.println("Main thread will be alive till the child thread is live");
+           Thread.sleep(1500);
+         }
+      }
+      catch(InterruptedException e)
+      {
+        System.out.println("Main thread interrupted");
+      }
+      System.out.println("Main thread's run is over" );
+   }
+}
+~~~
+#### Thread creation by implementing Runnable Interface
+~~~java
+class Count implements Runnable
+{
+   Thread mythread ;
+   Count()
+   { 
+      mythread = new Thread(this, "my runnable thread");
+      System.out.println("my thread created" + mythread);
+      mythread.start();
+   }
+   public void run()
+   {
+      try
+      {
+        for (int i=0 ;i<10;i++)
+        {
+          System.out.println("Printing the count " + i);
+          Thread.sleep(1000);
+        }
+     }
+     catch(InterruptedException e)
+     {
+        System.out.println("my thread interrupted");
+     }
+     System.out.println("mythread run is over" );
+   }
+}
+class RunnableExample
+{
+    public static void main(String args[])
+    {
+       Count cnt = new Count();
+       try
+       {
+          while(cnt.mythread.isAlive())
+          {
+            System.out.println("Main thread will be alive till the child thread is live"); 
+            Thread.sleep(1500);
+          }
+       }
+       catch(InterruptedException e)
+       {
+          System.out.println("Main thread interrupted");
+       }
+       System.out.println("Main thread run is over" );
+    }
+}
+~~~
+### 2) 두 가지 생성 방법 비교
+#### 상속 가능성
+Runnable interface를 이용해서 thread를 생성하면, 다른 class를 상속 받을 수 있음
+#### extending class vs implementing interface
+- thread를 상속하면 각 thread들이 개별적인 객체를 갖게 되는 반면,  
+- runnable를 implement하면 각 thread들이 같은 객체의 instance를 공유하게 됨
+- 아래의 예시를 보면, runnable interface에 의해서는 하나의 instance만 만들어지기 때문에 서로 다른 thread들에 의해 공유됨. 그래서 Output에서 counter 값이 증가되는 것
+- 반면, Thread class를 상속하면, 모든 thread들에 대해 별개의 instance를 만들어야 하기 때문에 각 instance에 대해 memory를 따로 할당하고 각각이 서로 다른 counter 값을 갖게 됨
+#### 언제 runnable을 사용해야 할까?
+- 여러 thread가 공유 자원에 접근할 수 있도록 하려면 runnable interface를 사용하는 것이 좋음. 여기에 Thread class 상속하는 방식을 쓰면, 여러 객체를 만들게 되기 때문에 memory 낭비 발생
+- Thread class의 run() method만 override할 생각인 경우에는 runnable interface 사용. 기본적으로 부모 class에서 override할 method가 없는데 상속하는 것은 의미가 없기 때문
+~~~java
+//Implement Runnable Interface...
+ class ImplementsRunnable implements Runnable {
+
+private int counter = 0;
+
+public void run() {
+    counter++;
+    System.out.println("ImplementsRunnable : Counter : " + counter);
+ }
+}
+
+//Extend Thread class...
+class ExtendsThread extends Thread {
+
+private int counter = 0;
+
+public void run() {
+    counter++;
+    System.out.println("ExtendsThread : Counter : " + counter);
+ }
+}
+
+//Use the above classes here in main to understand the differences more clearly...
+public class ThreadVsRunnable {
+
+public static void main(String args[]) throws Exception {
+    // Multiple threads share the same object.
+    ImplementsRunnable rc = new ImplementsRunnable();
+    Thread t1 = new Thread(rc);
+    t1.start();
+    Thread.sleep(1000); // Waiting for 1 second before starting next thread
+    Thread t2 = new Thread(rc);
+    t2.start();
+    Thread.sleep(1000); // Waiting for 1 second before starting next thread
+    Thread t3 = new Thread(rc);
+    t3.start();
+
+    // Creating new instance for every thread access.
+    ExtendsThread tc1 = new ExtendsThread();
+    tc1.start();
+    Thread.sleep(1000); // Waiting for 1 second before starting next thread
+    ExtendsThread tc2 = new ExtendsThread();
+    tc2.start();
+    Thread.sleep(1000); // Waiting for 1 second before starting next thread
+    ExtendsThread tc3 = new ExtendsThread();
+    tc3.start();
+ }
+}
+~~~
+##### Output
+~~~
+ImplementsRunnable : Counter : 1
+ImplementsRunnable : Counter : 2
+ImplementsRunnable : Counter : 3
+ExtendsThread : Counter : 1
+ExtendsThread : Counter : 1
+ExtendsThread : Counter : 1
+~~~
+### 3) thread's several states
+thread는 특정 순간에 하나의 state만 가능
+- NEW : A thread that has not yet started
+- RUNNABLE : A thread executing in the Java virtual machine
+- BLOCKED : A thread that is blocked waiting for a monitor lock
+- WAITING : A thread that is waiting indefinitely for another thread to perform a particular action
+- TIMED_WAITING : A thread that is waiting for another thread to perform an action for up to a specified waiting time
+- TERMINATED : A thread that has exited is in this state  
+
+![thread lifecycle](https://media.oss.navercorp.com/user/16758/files/afc68780-3308-11ea-808e-757ab849b8fa)
+### 4) methods of Thread class
+- getName() : thread의 이름 반환
+- getPriority() : thread의 우선순위 반환
+- isAlive() : thread가 아직 running 상태인지 확인
+- join() : thread가 terminated 상태가 될 때까지 대기. parent thread에 의해 호출되면, child thread가 종료될 때까지 대기 
+- run() : thread 진입점
+- sleep() : 일정 시간 thread 중지
+- start() : thread의 run() method를 호출함으로써 thread 시작시킴
+### 5) start() method
+thread를 생성할 때, thread class를 상속하든 runnable interface를 이용하든 run() 함수를 override 함. 그런데 thread를 시작시킬 때, 그 run() 함수를 곧바로 호출하지 않고 start() 함수를 호출하는 이유는 무엇인가?
+#### What happens when a function is called?
+1. argument evaluation
+2. call stack에 새로운 stack frame push
+3. parameter 초기화
+4. method body 실행
+5. 결과값 반환 후 현재 stack frame은 call stack에서 pop  
+
+따라서 start() 함수의 목적은 해당 thread를 위해 별도의 call stack을 만드는 것. 만약 run()으로 thread를 시작하면, 모든 thread가 같은 call stack에 들어가서 모든 thread가 같은 id값을 갖게 되고 따라서 thread끼리 구분을 할 수 없게 됨
+### 6) Main thread
+java program이 시작되면, 한 thread가 바로 실행되는데 이를 main thread라고 함
+- main thread를 호출하기 위해서는 currentThread() method 사용
+- main thread의 기본 우선순위는 5이고, main thread로부터 상속 받은 thread들도 같은 우선순위 값을 가짐
+
+# 3. thread 안전성 & 공유 자원
+### 1) 지역변수
+지역변수는 각 thread의 stack에 저장되기 때문에 지역변수는 thread 간에 공유되지 않음. 즉, 모든 기본형 지역변수는 thread-safe
+### 2) 지역 객체 참조
+모든 객체는 공유 메모리인 heap에 저장되기 때문에 객체 참조는 각 thread의 stack에 저장되는 것이 아님. 지역적으로 생성된 객체가 자신이 생성된 method에서 벗어나지 않으면, 이 객체는 thread-safe. 이 객체는 다른 method로 넘겨질 수 있지만 그 어떤 method나 객체도 이 넘겨진 객체를 다른 thread로 하여금 접근하도록 할 순 없음  
+아래 예시에서 someMethod()를 실행하는 각 thread는 자신만의 LocalObject instance를 가지며, localObject에 그 instance의 참조를 할당하기 때문에 LocalObject는 thread-safe
+~~~java
+public void someMethod(){
+
+  LocalObject localObject = new LocalObject();
+
+  localObject.callMethod();
+  method2(localObject);
+}
+
+public void method2(LocalObject localObject){
+  localObject.setValue("value");
+}
+~~~
+### 3) 객체 멤버 변수
+객체 멤버변수는 그 객체를 따라 heap에 저장됨. 때문에 만약 두 thread가 객체 instance의 method를 호출하고 그 method가 객체 멤버변수를 update하면 이 method는 thread-safe 하지 않음  
+아래의 예시에서 NotThreadSafe의 instance인 sharedInstance를 만들어 두 thread가 공유하고 있음. 따라서 두 thread가 동시에 add()를 호출하면, 경합 조건을 일으킴
+~~~java
+public class NotThreadSafe{
+    StringBuilder builder = new StringBuilder();
+
+    public add(String text){
+        this.builder.append(text);
+    }
+}
+~~~
+~~~java
+NotThreadSafe sharedInstance = new NotThreadSafe();
+
+new Thread(new MyRunnable(sharedInstance)).start();
+new Thread(new MyRunnable(sharedInstance)).start();
+
+public class MyRunnable implements Runnable{
+  NotThreadSafe instance = null;
+
+  public MyRunnable(NotThreadSafe instance){
+    this.instance = instance;
+  }
+
+  public void run(){
+    this.instance.add("some text");
+  }
+}
+~~~
+#### 경합조건이 발생하지 않는 예시
+서로 다른 instance를 이용하는 방식으로 수정
+~~~java
+new Thread(new MyRunnable(new NotThreadSafe())).start();
+new Thread(new MyRunnable(new NotThreadSafe())).start();
+~~~
+
+# 4. java memory model
+### 1) 내부 구조
+- 기본형 지역변수는 thread stack에 저장
+- 객체를 참조하는 지역변수의 경우 변수는 thread stack에 저장되지만 객체는 heap 영역에 저장 
+- 객체는 method를 가질 수 있고 그 method가 지역변수를 가질 수 있는데, 그 지역변수 또한 thread stack에 저장
+- 객체의 멤버 변수는 객체와 함께 heap에 저장
+- static 변수 또한 class의 정의와 함께 heap에 저장  
+![java memory model](https://user-images.githubusercontent.com/41356074/72215795-7cc80200-355b-11ea-975f-87fe5c48c129.png)
+### 2) 예시
+- 두 thread의 지역변수 local variable2는 heap에 위치한 객체 Object3를 가리킴. 이 두 thread는 하나의 객체를 가리키는 서로 다른 지역변수를 가짐
+- 두 thread에 의해 공유된 객체 Object3은 다른 객체 Object2, Object4로의 참조를 가지고 있음. 객체가 heap 영역에서 다른 객체를 참조하고 있으니 이 참조를 지닌 변수는 당연히 멤버 변수
+- 각 thread의 methodTwo()의 local variable1은 각각 Object1, Object5를 참조하고 있음  
+![java memory model](https://user-images.githubusercontent.com/41356074/72215886-c36a2c00-355c-11ea-8783-f083b4b4a705.png)
+- 아래 예시에서 2개의 thread가 run()을 실행하면 위의 diagram 구현
+- methodOne()의 localVariable1은 각 thread stack에 개별적으로 위치. 한 thread에서 이 변수를 변경해도 다른 thread는 모름
+- methodOne()의 localVariable2 또한 각 thread stack에 개별적으로 위치하지만 heap에 위치한 같은 객체를 참조. localVariable2는 MysharedObject의 static 변수를 통해 instance 참조. 그런데 static 변수는 JVM의 heap 영역에 하나만 존재 가능하기 때문에 두 thread가 각각 가진 localVariable2는 같은 instance를 참조하게 되는 것
+- methodTwo()의 지역변수 localVariable1은 Integer 타입의 참조 변수이고, methodTwo()는 이 변수에 Integer instance를 세팅함. localVariable1의 참조는 thread가 methodTwo()를 호출할 때마다 새로 생성되기 때문에 앞의 Object2, Object4는 각각 heap에 저장되지만, methodTwo()의 localVariable1은 methodTwo()가 실행될 때마다 서로 개별적인 Integer instance가 생성되는 것
+~~~java
+public class MyRunnable implements Runnable() {
+
+    public void run() {
+        methodOne();
+    }
+
+    public void methodOne() {
+        int localVariable1 = 45;
+
+        MySharedObject localVariable2 = MySharedObject.sharedInstance;
+
+        //... do more with local variables.
+
+        methodTwo();
+    }
+
+    public void methodTwo() {
+        Integer localVariable1 = new Integer(99);
+
+        //... do more with local variable.
+    }
+}
+public class MySharedObject {
+
+    //static variable pointing to instance of MySharedObject
+
+    public static final MySharedObject sharedInstance = new MySharedObject();
+
+
+    //member variables pointing to two objects on the heap
+
+    public Integer object2 = new Integer(22);
+    public Integer object4 = new Integer(44);
+
+    public long member1 = 12345;
+    public long member1 = 67890;
+}
+~~~
+
+# 5. Synchronization
+multithreading은 program에 있어서 비동기화된 작업이므로 다음과 같은 두 가지 문제를 발생시킬 수 있음
 ### 1) thread interference
 ~~~java  
 class Counter {
@@ -78,8 +437,420 @@ synchronized method는 thread interference나 memory consistency error를 막는
 atomic action이 interleave 될 수는 없기 때문에 thread interference에 대한 걱정은 없지만, memory consistency error는 여전히 발생 가능함  
 #### volatile 변수 사용
 한 thread가 volatile 변수를 수정할 때, 이 변수만이 main memory로 저장되는 것이 아니라, 이 thread가 volatile 변수를 수정하기 전에 수정한 모든 변수를 함께 main memory에 저장. 그리고 thread가 volatile 변수를 main memory에서 읽어들일 때, volatile 변수를 수정하면서 main memory로 함께 저장된 다른 모든 변수들도 main memory로부터 읽어들임  
-그러나 volatile 변수는 제한적으로 사용되어야 함. 두 thread가 공유되는 변수에 대해 read/write를 모두 실행할 때, main memory에 변화를 저장하기 전에 다른 thread가 접근해 값을 write할 수 있기 때문. 따라서 volatile은 공유되는 변수에 대해 한 thread만 read/write를 하고 나머지 thread들은 read만을 할 때 동기화를 보장
-# 2. Liveness
+그러나 volatile 변수는 제한적으로 사용되어야 함. 두 thread가 공유되는 변수에 대해 read/write를 모두 실행할 때, main memory에 변화를 저장하기 전에 다른 thread가 접근해 값을 write할 수 있기 때문. 따라서 volatile은 공유되는 변수에 대해 한 thread만 read/write를 하고 나머지 thread들은 read만을 할 때 동기화를 보장 
+
+# 6. Synchronization 방법
+### 1) 개념
+- 공유 자원에 대해 여러 개의 thread가 접근해야 할 때, 그 자원을 한 번에 하나의 thread만 접근할 수 있도록 해야 하는데 이를 synchronization이라 함
+- java에서는 synchronous method 이용. 어떤 thread가 synchronized method 내에 있으면, 다른 어떤 thread도 같은 객체에 대해 다른 synchronized method를 호출할 수 없음
+### 2) synchronized 함수 사용
+함수에 synchronized를 걸면, 그 함수가 포함된 해당 객체에 lock를 거는 것과 같음
+~~~java
+public class SynchronizedCounter {
+    private int c = 0;
+
+    public synchronized void increment() {
+        c++;
+    }
+
+    public synchronized void decrement() {
+        c--;
+    }
+
+    public synchronized int value() {
+        return c;
+    }
+}
+~~~
+synchronized 함수를 사용하는 것은 다음 두 가지 문제점이 있음
+1. synchronized 함수가 lock이 걸림
+2. synchronized 함수를 포함한 객체에 lock이 걸림
+### 3) synchronized block 사용
+1. synchronized 함수에 lock이 걸리는 문제 해결 - 아래의 예시에서 mlist에 동시에 접근하는 것만 lock하면 되기 때문에 필요한 부분만 synchronized로 묶음
+~~~java
+public class SyncBlock1 { 
+	public ArrayList<Integer> mList = new ArrayList<>(); 
+	
+	public static void main(String[] agrs) throws InterruptedException { 
+		SyncBlock1 syncblock1 = new SyncBlock1(); 
+		System.out.println("Test start!"); 
+		Thread t1 = new Thread(() -> { 
+			for (int i = 0; i<10000; i++) {syncblock1.add(i);}
+		 }); 
+
+		Thread t2 = new Thread(() -> { 
+			for (int i = 0; i<10000; i++) {syncblock1.add(i);}
+		 }); 
+		
+		t1.start(); 
+		t2.start(); 
+
+		t1.join(); 
+		t2.join(); 
+		
+		System.out.println(syncblock1.mList.size()); 
+		System.out.println("Test end!"); 
+	} 
+	public void add(int val) { 
+		/* 
+		* Code for synchronization is not needed 
+		* 
+		*/ 
+		synchronized(this) { 
+			if (mList.contains(val) == false) { 
+				mList.add(val); 
+			} 
+		} 
+	}
+ }
+~~~
+synchronized block의 인자 값은 lock을 거는 대상인데 위의 예시와 같이 this로 표기하면 해당 객체 내에 있는 모든 synchronized block에 lock이 걸림. 즉, 여러 thread가 들어와서 각기 다른 synchronized 부분을 호출해도 this라는 자기 자신에 대한 lock을 사용하기 때문에 대기해야 함
+~~~java
+public class SyncBlock2 { 
+	private HashMap<String, String> mMap1 = new HashMap<>(); 
+	private HashMap<String, String> mMap2 = new HashMap<>(); 
+
+	public static void main(String[] agrs) { 
+		SyncBlock2 syncblock2 = new SyncBlock2(); 
+		System.out.println("Test start!"); 
+		new Thread(() -> { 
+			for (int i = 0; i<10000; i++) { 
+				syncblock2.put1("A","B"); 
+				syncblock2.get2("C"); }
+ 		}).start(); 
+		
+		new Thread(() -> { 
+			for (int i = 0; i<10000; i++) { 
+				syncblock2.put2("C","D"); 
+				syncblock2.get1("A"); 
+				} 
+		}).start(); 
+		System.out.println("Test end!"); 
+	} 
+	public void put1(String key, String value) { 
+		synchronized(this) { 
+			mMap1.put(key, value);
+ 		} 
+	} 
+	public String get1(String key) { 
+		synchronized(this) { 
+			return mMap1.get(key); 
+		} 
+	} 
+	public void put2(String key, String value) { 
+		synchronized(this) { 
+			mMap2.put(key, value); 
+		} 
+	} 
+	public String get2(String key) { 
+		synchronized(this) { 
+			return mMap2.get(key); 
+		} 
+	} 
+}
+~~~
+위의 예시에서 synchronized(this) block으로 감싼 부분은 동시에 호출되지 않음. 왜냐하면 lock의 대상이 this이기 때문에 synchronized(this) block으로 감싼 나머지 block들은 해당 lock이 풀릴 때까지 대기.  
+하지만 위의 예시에서 lock이 필요한 것은 같은 hashmap에 동시에 접근하는 경우이기 때문에 put1(), get1()을 하나의 block으로, put2()와 get2()를 하나의 block으로 만드는 것이 좋음
+2. synchronized 함수를 포함한 객체 내에 있는 모든 synchronized block에 lock이 걸리는 문제 해결  
+synchronized block의 인자를 this가 아닌 object1, object2로 나눔으로써 필요한 부분만 동기화될 수 있도록 함
+~~~java
+public class SyncBlock2 { 
+	private HashMap<String, String> mMap1 = new HashMap<>(); 
+	private HashMap<String, String> mMap2 = new HashMap<>(); 
+
+	private final Object object1 = new Object(); 
+	private final Object object2 = new Object(); 
+	
+	public static void main(String[] agrs) { 
+		SyncBlock2 syncblock2 = new SyncBlock2(); 
+		System.out.println("Test start!"); 
+		new Thread(() -> { 
+			for (int i = 0; i<10000; i++) { 
+				syncblock2.put1("A","B"); 
+				syncblock2.get2("C"); 
+				} 
+		}).start(); 
+
+		new Thread(() -> { 
+			for (int i = 0; i<10000; i++) { 
+				syncblock2.put2("C","D"); 
+				syncblock2.get1("A"); 
+			} 
+		}).start(); 
+		System.out.println("Test end!"); 
+
+	} 
+	
+	public void put1(String key, String value) { 
+		synchronized(object1) { 
+			mMap1.put(key, value); 
+		} 
+	} 
+	public String get1(String key) { 
+		synchronized(object1) { 
+			return mMap1.get(key); 
+		} 
+	} 
+	public void put2(String key, String value) { 
+		synchronized(object2) { 
+			mMap2.put(key, value); 
+		} 
+	} 
+	public String get2(String key) { 
+		synchronized(object2) { 
+			return mMap2.get(key); 
+		} 
+	} 
+}
+~~~
+### 4) static 함수의 synchronization
+앞에서는 객체를 대상으로 lock을 거는 방법들 소개. 객체 없이 호출하는 static 함수는 synchronized keyword 사용 시 어떻게 되는가?
+~~~java
+public class StaticFunction { 
+	private static String HERO; 
+	
+	public static void main(String[] agrs) { 
+		System.out.println("Test start!"); 
+		new Thread(() -> { 
+			for (int i = 0; i < 1000000; i++) { 
+				StaticFunction.batman(); 
+			} 
+		}).start(); 
+
+		new Thread(() -> { 
+			for (int i = 0; i < 1000000; i++) { 
+				StaticFunction.superman(); 
+			} 
+		}).start(); 
+	} 
+
+	public static synchronized void batman() { 
+		HERO = "batman"; 
+
+		try { 
+			long sleep = (long) (Math.random() * 100); 
+			Thread.sleep(sleep); 
+			if ("batman".equals(HERO) == false) { 
+				System.out.println("synchronization broken - batman"); 
+			} 
+		} catch (InterruptedException e) { 
+			e.printStackTrace(); 
+		} 
+	} 
+	
+	public static synchronized void superman() { 
+		HERO = "superman"; 
+		try { 
+			long sleep = (long) (Math.random() * 100); 
+			Thread.sleep(sleep); 	
+			if ("superman".equals(HERO) == false) { 
+				System.out.println("synchronization broken - superman"); 
+			} 
+		} catch (InterruptedException e) { 
+			e.printStackTrace(); 
+		} 
+	} 
+}
+~~~
+batman(), superman() 함수는 HERO란 static 변수에 각각 다른 값을 넣고 random 시간 sleep 후에 값을 체크. 값이 변했으면 "synchronization broken"이란 메시지 출력  
+결과적으로 "synchronization broken"이라는 메시지는 출력되지 않음. static 함수에 synchronized keyword를 사용하는 경우, 해당 class를 lock
+### 5) static synchronized 함수와 synchronized 함수의 혼용
+위의 예시에 ironman()이라는 static이 아닌 함수 추가한다면? 객체를 생성해서 호출해야 함
+~~~java
+public class StaticFunction { 
+	private static String HERO; 
+
+	public static void main(String[] agrs) { 
+		System.out.println("Test start!"); 
+		new Thread(() -> { 
+			for (int i = 0; i < 1000000; i++) { 
+				StaticFunction.batman(); 
+			} 
+		}).start(); 
+		new Thread(() -> { 
+			for (int i = 0; i < 1000000; i++) { 
+				StaticFunction.superman(); 
+			} 
+		}).start(); 
+	
+		StaticFunction sfunction = new StaticFunction(); 
+		new Thread(() -> { 
+			for (int i = 0; i < 1000000; i++) { 
+				sfunction.ironman(); 
+			} 
+		}).start(); 
+		System.out.println("Test end!"); 
+	} 
+	
+	public static synchronized void batman() { 
+		HERO = "batman"; 
+		try { 
+			long sleep = (long) (Math.random() * 100); 
+			Thread.sleep(sleep); 
+			if ("batman".equals(HERO) == false) { 
+				System.out.println("synchronization broken - batman"); 	
+			} 
+		} catch (InterruptedException e) { 
+			e.printStackTrace(); 
+		} 
+	} 
+	
+	public static synchronized void superman() { 
+		HERO = "superman"; 
+		try { 
+			long sleep = (long) (Math.random() * 100); 
+			Thread.sleep(sleep); 
+			if ("superman".equals(HERO) == false) { 
+				System.out.println("synchronization broken - superman"); 
+			} 
+		} catch (InterruptedException e) { 
+			e.printStackTrace(); 
+		} 
+	} 
+	
+	public synchronized void ironman() { 
+		HERO = "ironman"; 
+		try { 
+			long sleep = (long) (Math.random() * 100); 
+			Thread.sleep(sleep); 
+			if ("ironman".equals(HERO) == false) { 
+				System.out.println("synchronization broken - ironman"); 
+			} 
+		} catch (InterruptedException e) { 
+			e.printStackTrace(); 
+		} 
+	} 
+}
+~~~
+위의 예시에서는 3개의 thread가 각각 백만 번씩 돌면서 3개의 함수 호출하는데, "synchronization broken"이라는 메시지가 출력됨. batman()과 superman()은 class를 대상으로 lock을 하지만, ironman()은 생성된 객체를 기준으로 lock을 하기 때문에 ironman()이 HERO변수를 계속 바꿈  
+결과적으로, multi-thread 환경에서는 new로 객체를 생성해서 쓰는 것이 좋음
+
+# 7. ThreadLocal
+### 1) 개념
+java ThreadLocal class는 단 하나의 thread에 의해 읽고 쓰일 수 있는 변수를 생성할 수 있도록 함. 때문에 만일 두 thread가 같은 코드를 실행하고 이 코드가 하나의 ThreadLocal 변수를 참조하더라도 두 thread는 서로의 ThreadLocal 변수에 접근할 수 없음
+### 2) 사용법
+각 thread는 한 번씩만 ThreadLocal 객체를 생성할 수 있음
+#### 생성
+~~~java
+private ThreadLocal myThreadLocal = new ThreadLocal();
+~~~
+#### 값 저장
+~~~java
+myThreadLocal.set("A thread local value");
+~~~
+#### 값 반환
+~~~java
+String threadLocalValue = (String) myThreadLocal.get();
+~~~
+#### 초기화
+ThreadLocal의 initialValue()를 overriding함으로써 ThreadLocal 초기 값 설정 가능. 아래 코드를 사용하는 모든 thread들은 set()으로 값을 설정하지 않아도 get()을 호출하면 다음의 초기 값 확인 가능
+~~~java
+private ThreadLocal myThreadLocal = new ThreadLocal<String>() {
+    @Override protected String initialValue() {
+        return "This is the initial value";
+    }
+};  
+~~~
+### 3) 예시
+Runnable instance인 MyRunnable class의 instance를 하나 생성하여 2개의 thread에게 전달. 각 thread는 run() method를 호출하고 ThreadLocal instance에 서로 다른 값을 설정함. 만약 여기서 ThreadLocal 객체가 아니고 set() method가 동기화되어 있다면, 두 번째 thread 값이 첫 번째 thread 값을 덮어썼을 것. 그러나 여기서는 ThreadLocal이기 때문에 서로 다른 값을 가짐
+~~~java
+public class ThreadLocalExample {
+
+
+    public static class MyRunnable implements Runnable {
+
+        private ThreadLocal<Integer> threadLocal =
+               new ThreadLocal<Integer>();
+
+        @Override
+        public void run() {
+            threadLocal.set( (int) (Math.random() * 100D) );
+    
+            try {
+                Thread.sleep(2000);
+            } catch (InterruptedException e) {
+            }
+    
+            System.out.println(threadLocal.get());
+        }
+    }
+
+
+    public static void main(String[] args) {
+        MyRunnable sharedRunnableInstance = new MyRunnable();
+
+        Thread thread1 = new Thread(sharedRunnableInstance);
+        Thread thread2 = new Thread(sharedRunnableInstance);
+
+        thread1.start();
+        thread2.start();
+
+        thread1.join(); //wait for thread 1 to terminate
+        thread2.join(); //wait for thread 2 to terminate
+    }
+
+}
+~~~
+# 8. Thread signaling
+### 1) 개념
+thread signaling의 목적은 thread들이 서로 신호를 교환하도록 하는 것
+### 2) 공유 객체를 이용한 signaling
+thread들이 서로 신호를 보내도록 하는 간단한 방법은 공유 객체 변수에 신호 값을 설정하는 것. thread A와 thread B는 signaling을 위해 MySignal instance를 공유해야 함. 만일 이 두 thread가 서로 다른 MySignal instance를 참조하면, 이들은 서로의 신호를 감지할 수 없기 때문
+~~~java
+public class MySignal{
+  protected boolean hasDataToProcess = false;
+
+  public synchronized boolean hasDataToProcess(){
+    return this.hasDataToProcess;
+  }
+
+  public synchronized void setHasDataToProcess(boolean hasData){
+    this.hasDataToProcess = hasData;  
+  }
+}
+~~~
+### 3) busy wait
+위의 예시에서 데이터를 처리하는 thread인 thread B는 데이터가 접근 가능해질 때까지 기다림. 즉, thread B는 thread A가 hasDataToProcess() method에서 true를 반환할 때까지 기다리는데 이를 busy waiting이라고 함
+~~~java
+protected MySignal sharedSignal = ...
+
+...
+
+while(!sharedSignal.hasDataToProcess()){
+  //do nothing... busy waiting
+}
+~~~
+### 4) wait(), notify() and notifyAll()
+busy waiting은 CPU 활용 측면에서 효율적이지 않기 때문에 대기 중인 thread로 하여금 sleep 상태로 만드는 편이 나음. 신호를 기다리는 동안 thread의 활동을 중단하도록 하는 대기 mechanism이 있고 이를 위한 method가 wait(), notify(), notifyAll()임  
+wait() method는 어느 객체에든 호출할 수 있는데 이를 호출하는 thread는 다른 thread가 notify()를 호출할 때까지 활동을 중단. wait() method 또는 notify() method를 호출하기 위해서는 thread가 반드시 해당 객체의 lock을 획득하고 있어야 함. 즉, wait() method / notify() method는 synchronized block 내에서 호출되어야 함  
+~~~java
+public class MonitorObject{
+}
+
+public class MyWaitNotify{
+
+  MonitorObject myMonitorObject = new MonitorObject();
+
+  public void doWait(){
+    synchronized(myMonitorObject){
+      try{
+        myMonitorObject.wait();
+      } catch(InterruptedException e){...}
+    }
+  }
+
+  public void doNotify(){
+    synchronized(myMonitorObject){
+      myMonitorObject.notify();
+    }
+  }
+}
+~~~
+waiting thread는 doWait() 호출, notifying thread는 doNotify() 호출. 위의 예시에서 확인할 수 있듯이, wait(), notify(), notifyAll() method는 이들을 호출하는 객체에 대한 lock을 가지고 있지 않으면 호출할 수 없기 때문에 모두 synchronized block 내에 위치  
+그런데 waiting thread가 wait()를 실행하면, 해당 객체에 lock이 걸리기 때문에 notifying thread가 notify()를 호출할 수 없지 않을까? 그렇지 않음. thread가 wait()을 호출하면, 해당 객체에 대한 lock을 풀기 때문에 다른 thread가 해당 객체에 대해 wait() / notify() / notifyAll()을 호출할 수 있는 것  
+notify()에 의해 깨어난 thread는 wait()에 의한 상태를 벗어나기 위해 lock을 다시 획득해야 함
+
+# 9. Liveness
 concurrent application의 적시에 실행되는 능력을 liveness라고 함
 ### 1) Deadlock
 둘 이상의 thread가 서로를 기다리면서 영원히 block된 상황
@@ -168,188 +939,13 @@ lock data structure 활용하는 방식으로 다음은 작동 과정
 #### livelock
 thread A는 다른 thread B의 action에 대한 응답으로서 동작. 그런데 만약 thread B는 thread A의 action에 대한 응답으로 동작한다면, deadlock처럼 진전이 불가능. 그렇지만 deadlock과는 달리, thread가 block 된 것은 아님
 
-# 3. java memory model
-### 1) 내부 구조
-- 기본형 지역변수는 thread stack에 저장
-- 객체를 참조하는 지역변수의 경우 변수는 thread stack에 저장되지만 객체는 heap 영역에 저장 
-- 객체는 method를 가질 수 있고 그 method가 지역변수를 가질 수 있는데, 그 지역변수 또한 thread stack에 저장
-- 객체의 멤버 변수는 객체와 함께 heap에 저장
-- static 변수 또한 class의 정의와 함께 heap에 저장  
-![java memory model](https://user-images.githubusercontent.com/41356074/72215795-7cc80200-355b-11ea-975f-87fe5c48c129.png)
-### 2) 예시
-- 두 thread의 지역변수 local variable2는 heap에 위치한 객체 Object3를 가리킴. 이 두 thread는 하나의 객체를 가리키는 서로 다른 지역변수를 가짐
-- 두 thread에 의해 공유된 객체 Object3은 다른 객체 Object2, Object4로의 참조를 가지고 있음. 객체가 heap 영역에서 다른 객체를 참조하고 있으니 이 참조를 지닌 변수는 당연히 멤버 변수
-- 각 thread의 methodTwo()의 local variable1은 각각 Object1, Object5를 참조하고 있음  
-![java memory model](https://user-images.githubusercontent.com/41356074/72215886-c36a2c00-355c-11ea-8783-f083b4b4a705.png)
-- 아래 예시에서 2개의 thread가 run()을 실행하면 위의 diagram 구현
-- methodOne()의 localVariable1은 각 thread stack에 개별적으로 위치. 한 thread에서 이 변수를 변경해도 다른 thread는 모름
-- methodOne()의 localVariable2 또한 각 thread stack에 개별적으로 위치하지만 heap에 위치한 같은 객체를 참조. localVariable2는 MysharedObject의 static 변수를 통해 instance 참조. 그런데 static 변수는 JVM의 heap 영역에 하나만 존재 가능하기 때문에 두 thread가 각각 가진 localVariable2는 같은 instance를 참조하게 되는 것
-- methodTwo()의 지역변수 localVariable1은 Integer 타입의 참조 변수이고, methodTwo()는 이 변수에 Integer instance를 세팅함. localVariable1의 참조는 thread가 methodTwo()를 호출할 때마다 새로 생성되기 때문에 앞의 Object2, Object4는 각각 heap에 저장되지만, methodTwo()의 localVariable1은 methodTwo()가 실행될 때마다 서로 개별적인 Integer instance가 생성되는 것
-~~~java
-public class MyRunnable implements Runnable() {
-
-    public void run() {
-        methodOne();
-    }
-
-    public void methodOne() {
-        int localVariable1 = 45;
-
-        MySharedObject localVariable2 = MySharedObject.sharedInstance;
-
-        //... do more with local variables.
-
-        methodTwo();
-    }
-
-    public void methodTwo() {
-        Integer localVariable1 = new Integer(99);
-
-        //... do more with local variable.
-    }
-}
-public class MySharedObject {
-
-    //static variable pointing to instance of MySharedObject
-
-    public static final MySharedObject sharedInstance = new MySharedObject();
 
 
-    //member variables pointing to two objects on the heap
-
-    public Integer object2 = new Integer(22);
-    public Integer object4 = new Integer(44);
-
-    public long member1 = 12345;
-    public long member1 = 67890;
-}
-~~~
-# 4. ThreadLocal
-### 1) 개념
-java ThreadLocal class는 단 하나의 thread에 의해 읽고 쓰일 수 있는 변수를 생성할 수 있도록 함. 때문에 만일 두 thread가 같은 코드를 실행하고 이 코드가 하나의 ThreadLocal 변수를 참조하더라도 두 thread는 서로의 ThreadLocal 변수에 접근할 수 없음
-### 2) 사용법
-각 thread는 한 번씩만 ThreadLocal 객체를 생성할 수 있음
-#### 생성
-~~~java
-private ThreadLocal myThreadLocal = new ThreadLocal();
-~~~
-#### 값 저장
-~~~java
-myThreadLocal.set("A thread local value");
-~~~
-#### 값 반환
-~~~java
-String threadLocalValue = (String) myThreadLocal.get();
-~~~
-#### 초기화
-ThreadLocal의 initialValue()를 overriding함으로써 ThreadLocal 초기 값 설정 가능. 아래 코드를 사용하는 모든 thread들은 set()으로 값을 설정하지 않아도 get()을 호출하면 다음의 초기 값 확인 가능
-~~~java
-private ThreadLocal myThreadLocal = new ThreadLocal<String>() {
-    @Override protected String initialValue() {
-        return "This is the initial value";
-    }
-};  
-~~~
-### 3) 예시
-Runnable instance인 MyRunnable class의 instance를 하나 생성하여 2개의 thread에게 전달. 각 thread는 run() method를 호출하고 ThreadLocal instance에 서로 다른 값을 설정함. 만약 여기서 ThreadLocal 객체가 아니고 set() method가 동기화되어 있다면, 두 번째 thread 값이 첫 번째 thread 값을 덮어썼을 것. 그러나 여기서는 ThreadLocal이기 때문에 서로 다른 값을 가짐
-~~~java
-public class ThreadLocalExample {
 
 
-    public static class MyRunnable implements Runnable {
-
-        private ThreadLocal<Integer> threadLocal =
-               new ThreadLocal<Integer>();
-
-        @Override
-        public void run() {
-            threadLocal.set( (int) (Math.random() * 100D) );
-    
-            try {
-                Thread.sleep(2000);
-            } catch (InterruptedException e) {
-            }
-    
-            System.out.println(threadLocal.get());
-        }
-    }
 
 
-    public static void main(String[] args) {
-        MyRunnable sharedRunnableInstance = new MyRunnable();
-
-        Thread thread1 = new Thread(sharedRunnableInstance);
-        Thread thread2 = new Thread(sharedRunnableInstance);
-
-        thread1.start();
-        thread2.start();
-
-        thread1.join(); //wait for thread 1 to terminate
-        thread2.join(); //wait for thread 2 to terminate
-    }
-
-}
-~~~
-# 5. Thread signaling
-### 1) 개념
-thread signaling의 목적은 thread들이 서로 신호를 교환하도록 하는 것
-### 2) 공유 객체를 이용한 signaling
-thread들이 서로 신호를 보내도록 하는 간단한 방법은 공유 객체 변수에 신호 값을 설정하는 것. thread A와 thread B는 signaling을 위해 MySignal instance를 공유해야 함. 만일 이 두 thread가 서로 다른 MySignal instance를 참조하면, 이들은 서로의 신호를 감지할 수 없기 때문
-~~~java
-public class MySignal{
-  protected boolean hasDataToProcess = false;
-
-  public synchronized boolean hasDataToProcess(){
-    return this.hasDataToProcess;
-  }
-
-  public synchronized void setHasDataToProcess(boolean hasData){
-    this.hasDataToProcess = hasData;  
-  }
-}
-~~~
-### 3) busy wait
-위의 예시에서 데이터를 처리하는 thread인 thread B는 데이터가 접근 가능해질 때까지 기다림. 즉, thread B는 thread A가 hasDataToProcess() method에서 true를 반환할 때까지 기다리는데 이를 busy waiting이라고 함
-~~~java
-protected MySignal sharedSignal = ...
-
-...
-
-while(!sharedSignal.hasDataToProcess()){
-  //do nothing... busy waiting
-}
-~~~
-### 4) wait(), notify() and notifyAll()
-busy waiting은 CPU 활용 측면에서 효율적이지 않기 때문에 대기 중인 thread로 하여금 sleep 상태로 만드는 편이 나음. 신호를 기다리는 동안 thread의 활동을 중단하도록 하는 대기 mechanism이 있고 이를 위한 method가 wait(), notify(), notifyAll()임  
-wait() method는 어느 객체에든 호출할 수 있는데 이를 호출하는 thread는 다른 thread가 notify()를 호출할 때까지 활동을 중단. wait() method 또는 notify() method를 호출하기 위해서는 thread가 반드시 해당 객체의 lock을 획득하고 있어야 함. 즉, wait() method / notify() method는 synchronized block 내에서 호출되어야 함  
-~~~java
-public class MonitorObject{
-}
-
-public class MyWaitNotify{
-
-  MonitorObject myMonitorObject = new MonitorObject();
-
-  public void doWait(){
-    synchronized(myMonitorObject){
-      try{
-        myMonitorObject.wait();
-      } catch(InterruptedException e){...}
-    }
-  }
-
-  public void doNotify(){
-    synchronized(myMonitorObject){
-      myMonitorObject.notify();
-    }
-  }
-}
-~~~
-waiting thread는 doWait() 호출, notifying thread는 doNotify() 호출. 위의 예시에서 확인할 수 있듯이, wait(), notify(), notifyAll() method는 이들을 호출하는 객체에 대한 lock을 가지고 있지 않으면 호출할 수 없기 때문에 모두 synchronized block 내에 위치  
-그런데 waiting thread가 wait()를 실행하면, 해당 객체에 lock이 걸리기 때문에 notifying thread가 notify()를 호출할 수 없지 않을까? 그렇지 않음. thread가 wait()을 호출하면, 해당 객체에 대한 lock을 풀기 때문에 다른 thread가 해당 객체에 대해 wait() / notify() / notifyAll()을 호출할 수 있는 것  
-notify()에 의해 깨어난 thread는 wait()에 의한 상태를 벗어나기 위해 lock을 다시 획득해야 함
-
-# 6. Locks
+# 10. Locks
 ### 1) 개념
 synchronized block과 유사한 thread synchronization 매커니즘
 ### 2) 예시
@@ -420,7 +1016,7 @@ public class Reentrant{
   }
 }
 ~~~
-### Lock class(재진입 불가능)
+#### Lock class(재진입 불가능)
 아래의 예시에서는 재진입이 불가능. outer()를 호출한 thread는 inner() method 안의 lock.lock()에서 blocked 되기 때문. 이는 lock() method를 보면 그 이유를 알 수 있음  
 lock() method에서는 isLocked를 확인하는 조건문이 있는데 이미 outer() method에서 isLocked를 true로 설정했기 때문에 wait()이 호출될 수밖에 없음
 ~~~java
@@ -441,4 +1037,577 @@ public class Reentrant2{
   }
 }
 ~~~
-### Lock class 수정(재진입 가능)
+#### Lock class 수정(재진입 가능)
+Lock class를 재진입 가능한 lock으로 만들기 위해 다음과 같은 수정이 필요함. while문 조건을 보면, lock이 걸리지 않았거나 현재 thread가 lock을 건 thread와 동일하면 while문 내부 코드가 실행되지 않음. 즉, 현재 thread가 lock을 건 thread일 때는, wait()을 호출하지 않고 재진입할 수 있도록 하는 것
+~~~java
+public class Lock{
+
+  boolean isLocked = false;
+  Thread  lockedBy = null;
+  int     lockedCount = 0;
+
+  public synchronized void lock()
+  throws InterruptedException{
+    Thread callingThread = Thread.currentThread();
+    while(isLocked && lockedBy != callingThread){
+      wait();
+    }
+    isLocked = true;
+    lockedCount++;
+    lockedBy = callingThread;
+  }
+
+
+  public synchronized void unlock(){
+    if(Thread.curentThread() == this.lockedBy){
+      lockedCount--;
+
+      if(lockedCount == 0){
+        isLocked = false;
+        notify();
+      }
+    }
+  }
+
+  ...
+}
+~~~
+### 4) finally 절에서의 unlock() 호출
+lock을 이용해 critical section을 보호할 때는 critical section에서 예외가 발생할 수 있음을 고려해야 함. finally절에서 unlock()을 호출해줌으로써 다른 thread가 lock을 걸 수 있도록 해야 함
+~~~java
+lock.lock();
+try{
+  //do critical section code, which may throw exception
+} finally {
+  lock.unlock();
+}
+~~~
+
+# 11. read/write locks
+### 1) 개념
+여러 thread가 동일한 자원에 대해 읽기 작업을 수행해도 문제가 발생하지 않지만, 한 thread가 쓰기 작업을 수행하면 다른 어떤 thread도 읽기/쓰기 작업을 수행해서는 안 됨. 따라서 다수의 읽기-하나의 쓰기를 가능케 하기 위해 읽기/쓰기 lock이 필요  
+- 읽기 접근 조건 : 쓰기 작업을 수행 중인 thread가 없고 쓰기 접근을 요청한 thread도 없을 때
+- 쓰기 접근 조건 : 읽기/쓰기 작업을 수행 중인 thread가 없을 때
+- 쓰기 접근이 읽기 접근보다 중요하다고 가정 (대부분의 요청이 읽기 접근인 상태에서 쓰기 접근에 높은 우선순위를 부여하지 않으면, starvation 발생 가능)
+#### read/write lock 구현
+unlockRead(), unlockWrite()에서 notify()가 아닌 notifyAll()을 호출하는 이유
+1. 다수의 thread들이 읽기 접근 대기 중이고 쓰기 접근 요청은 없는 경우, 단 한 번의 unlockWrite() 호출로 대기 중인 모든 thread를 깨워 읽기 접근을 허용할 수 있음
+2. 읽기/쓰기 접근 대기 중인 다수의 thread가 있을 때, notify()가 호출되면, 읽기 접근 대기 중인 thread만 깨어날 수 있음. 그런데 쓰기 대기 중인 thread가 있기 때문에 깨어난 thread는 다시 대기 상태로 돌아가고 아무 일도 일어나지 않음. 이러한 현상을 방지하기 위해 notifyAll() 호출을 통해 모든 대기 중 thread를 깨우고 thread들이 각자 접근 권한을 획득할 수 있는지 확인하도록 하는 것
+~~~java
+public class ReadWriteLock{
+
+  private int readers       = 0;
+  private int writers       = 0;
+  private int writeRequests = 0;
+
+  public synchronized void lockRead() throws InterruptedException{
+    while(writers > 0 || writeRequests > 0){
+      wait();
+    }
+    readers++;
+  }
+
+  public synchronized void unlockRead(){
+    readers--;
+    notifyAll();
+  }
+
+  public synchronized void lockWrite() throws InterruptedException{
+    writeRequests++;
+
+    while(readers > 0 || writers > 0){
+      wait();
+    }
+    writeRequests--;
+    writers++;
+  }
+
+  public synchronized void unlockWrite() throws InterruptedException{
+    writers--;
+    notifyAll();
+  }
+}
+~~~
+### 2) 읽기/쓰기 lock 재진입
+위의 ReadWriteLock class는 재진입 불가능. 다음의 경우를 생각해보면,
+1. thread1이 읽기 접근 획득
+2. thread2가 쓰기를 요청하지만 thread1이 획득한 읽기 접근 획득에 의해 blocked
+3. thread1이 다시 읽기 접근 요청(재진입), 그러나 thread2의 쓰기 요청에 의해 blocked  
+
+이 상황에서 Deadlock과 유사한 상황 발생. 읽기/쓰기 접근을 요청하는 모든 thread가 권한 획득 불가능
+#### 읽기 재진입
+읽기 접근을 획득할 수 있거나(쓰기 접근 획득한 thread나 쓰기 접근 요청 thread가 없을 때) 이미 읽기 접근을 획득한 경우에 thread의 읽기 재진입은 허용됨. thread의 읽기 접근 획득 여부를 판단하기 위해 읽기 접근을 획득한 각 thread로의 참조를 Map에 저장
+~~~java
+public class ReadWriteLock{
+
+  private Map<Thread, Integer> readingThreads = new HashMap<Thread, Integer>();
+
+  private int writers        = 0;
+  private int writeRequests  = 0;
+
+  public synchronized void lockRead() throws InterruptedException{
+    Thread callingThread = Thread.currentThread();
+    while(! canGrantReadAccess(callingThread)){
+      wait();                                                                   
+    }
+
+    readingThreads.put(callingThread, (getReadAccessCount(callingThread) + 1));
+  }
+
+
+  public synchronized void unlockRead(){
+    Thread callingThread = Thread.currentThread();
+    int accessCount = getAccessCount(callingThread);
+    if(accessCount == 1){ readingThreads.remove(callingThread); }
+    else { readingThreads.put(callingThread, (accessCount -1)); }
+    notifyAll();
+  }
+
+
+  private boolean canGrantReadAccess(Thread callingThread){
+    if(writers > 0)            return false;
+    if(isReader(callingThread) return true;
+    if(writeRequests > 0)      return false;
+    return true;
+  }
+
+  private int getReadAccessCount(Thread callingThread){
+    Integer accessCount = readingThreads.get(callingThread);
+    if(accessCount == null) return 0;
+    return accessCount.intValue();
+  }
+
+  private boolean isReader(Thread callingThread){
+    return readingThreads.get(callingThread) != null;
+  }
+
+}
+~~~
+#### 쓰기 재진입
+lockWrite() method를 보면, 쓰기 재진입은 해당 thread가 이미 쓰기 접근을 소유한 경우에만 허용
+~~~java
+public class ReadWriteLock{
+
+    private Map<Thread, Integer> readingThreads = new HashMap<Thread, Integer>();
+
+    private int writeAccesses    = 0;
+    private int writeRequests    = 0;
+    private Thread writingThread = null;
+
+  public synchronized void lockWrite() throws InterruptedException{
+    writeRequests++;
+    Thread callingThread = Thread.currentThread();
+    while(! canGrantWriteAccess(callingThread)){
+      wait();
+    }
+    writeRequests--;
+    writeAccesses++;
+    writingThread = callingThread;
+  }
+
+  public synchronized void unlockWrite() throws InterruptedException{
+    writeAccesses--;
+    if(writeAccesses == 0){
+      writingThread = null;
+    }
+    notifyAll();
+  }
+
+  private boolean canGrantWriteAccess(Thread callingThread){
+    if(hasReaders())             return false;
+    if(writingThread == null)    return true;
+    if(!isWriter(callingThread)) return false;
+    return true;
+  }
+
+  private boolean hasReaders(){
+    return readingThreads.size() > 0;
+  }
+
+  private boolean isWriter(Thread callingThread){
+    return writingThread == callingThread;
+  }
+}
+~~~
+#### 읽기에서 쓰기로의 재진입
+읽기 접근 thread가 쓰기 접근을 획득해야 하는 경우, 단 하나의 읽기 접근 thread만 쓰기 접근 획득 가능. isOnlyReader() method를 통해 확인
+~~~java
+public class ReadWriteLock{
+
+    private Map<Thread, Integer> readingThreads = new HashMap<Thread, Integer>();
+
+    private int writeAccesses    = 0;
+    private int writeRequests    = 0;
+    private Thread writingThread = null;
+
+  public synchronized void lockWrite() throws InterruptedException{
+    writeRequests++;
+    Thread callingThread = Thread.currentThread();
+    while(! canGrantWriteAccess(callingThread)){
+      wait();
+    }
+    writeRequests--;
+    writeAccesses++;
+    writingThread = callingThread;
+  }
+
+  public synchronized void unlockWrite() throws InterruptedException{
+    writeAccesses--;
+    if(writeAccesses == 0){
+      writingThread = null;
+    }
+    notifyAll();
+  }
+
+  private boolean canGrantWriteAccess(Thread callingThread){
+    if(isOnlyReader(callingThread))    return true;
+    if(hasReaders())                   return false;
+    if(writingThread == null)          return true;
+    if(!isWriter(callingThread))       return false;
+    return true;
+  }
+
+  private boolean hasReaders(){
+    return readingThreads.size() > 0;
+  }
+
+  private boolean isWriter(Thread callingThread){
+    return writingThread == callingThread;
+  }
+
+  private boolean isOnlyReader(Thread thread){
+      return readers == 1 && readingThreads.get(callingThread) != null;
+      }
+  
+}
+~~~
+#### 쓰기에서 읽기로의 재진입
+쓰기 접근을 보유한 thread는 언제나 읽기 접근이 가능해야 함. 다음은 canGrantReadAccess() method 수정된 것
+~~~java
+public class ReadWriteLock{
+
+    private boolean canGrantReadAccess(Thread callingThread){
+      if(isWriter(callingThread)) return true;
+      if(writingThread != null)   return false;
+      if(isReader(callingThread)  return true;
+      if(writeRequests > 0)       return false;
+      return true;
+    }
+}
+~~~
+### 3) finally 절에서의 unlock() 호출
+여기서도 마찬가지로 critical section에서의 exception 발생에 대비해 finally절에서 readUnlock(), writeUnlock()을 호출해야 함
+~~~java
+lock.lockWrite();
+try{
+  //do critical section code, which may throw exception
+} finally {
+  lock.unlockWrite();
+}
+~~~
+# 12. Semaphores
+### 1) 개념
+semaphore는 lock과 마찬가지로 thread가 신호 실종을 방지하기 위한 신호를 보내거나 critical section을 보호하는 등의 목적을 위해 사용되는 thread synchronization 도구
+- take() : Semaphore 내부에 저장된 signal 전송
+- release() : signal 기다림. signal을 받으면, signal flag를 false로 바꾸고 exit 
+~~~java
+public class Semaphore {
+  private boolean signal = false;
+
+  public synchronized void take() {
+    this.signal = true;
+    this.notify();
+  }
+
+  public synchronized void release() throws InterruptedException{
+    while(!this.signal) wait();
+    this.signal = false;
+  }
+}
+~~~
+### 2) signaling을 위한 semaphore
+~~~java
+Semaphore semaphore = new Semaphore();
+
+SendingThread sender = new SendingThread(semaphore);
+
+ReceivingThread receiver = new ReceivingThread(semaphore);
+
+receiver.start();
+sender.start();
+~~~
+~~~java
+public class SendingThread {
+  Semaphore semaphore = null;
+
+  public SendingThread(Semaphore semaphore){
+    this.semaphore = semaphore;
+  }
+
+  public void run(){
+    while(true){
+      //do something, then signal
+      this.semaphore.take();
+
+    }
+  }
+}
+public class RecevingThread {
+  Semaphore semaphore = null;
+
+  public ReceivingThread(Semaphore semaphore){
+    this.semaphore = semaphore;
+  }
+
+  public void run(){
+    while(true){
+      this.semaphore.release();
+      //receive signal, then do something...
+    }
+  }
+}
+~~~
+### 3) Counting semaphore
+위의 예시에서는 semaphore에서 take() 호출로 발생한 signal 수를 세지 않음. counting semaphore는 이 수를 셈
+~~~java
+public class CountingSemaphore {
+  private int signals = 0;
+
+  public synchronized void take() {
+    this.signals++;
+    this.notify();
+  }
+
+  public synchronized void release() throws InterruptedException{
+    while(this.signals == 0) wait();
+    this.signals--;
+  }
+}
+~~~
+### 4) bounded semaphore
+counting semaphore의 경우, signal 수의 최대치에 대한 제한이 없기 때문에 bounded semaphore에서는 최댓값 설정. take()를 보면, signal 수가 최댓값에 이르면 호출 thread는 blocked. release()가 호출된 이후에야 signal 전송 가능
+~~~java
+public class BoundedSemaphore {
+  private int signals = 0;
+  private int bound   = 0;
+
+  public BoundedSemaphore(int upperBound){
+    this.bound = upperBound;
+  }
+
+  public synchronized void take() throws InterruptedException{
+    while(this.signals == bound) wait();
+    this.signals++;
+    this.notify();
+  }
+
+  public synchronized void release() throws InterruptedException{
+    while(this.signals == 0) wait();
+    this.signals--;
+    this.notify();
+  }
+}
+~~~
+### 5) semaphore를 lock으로 사용
+signal 최대치가 1인 bounded semaphore를 이용해 lock으로 사용. signal를 주고 받기 위해 semaphore를 사용할 때와는 달리, take()와 release() method는 같은 thread에 의해 호출됨. 한 thread만이 semaphore를 획득할 수 있기 때문에 take()를 호출하는 다른 thread들은 release() 호출 전까지 block 됨  
+이처럼 bounded semaphore를 이용해 어떤 영역으로 동시에 진입 가능한 thread 수를 제한할 수 있음
+~~~java
+BoundedSemaphore semaphore = new BoundedSemaphore(1);
+...
+semaphore.take();
+
+try{
+  //critical section
+} finally {
+  semaphore.release();
+}
+~~~   
+# 13. blocking queues
+### 1) 개념
+blocking queue란, 다음과 같은 상황에 thread를 대기하도록 하는 queue이다. 
+1. queue에서 element를 빼려고 했는데 queue가 비어있는 경우
+2. queue에 element를 넣으려고 했는데 queue가 꽉 찬 경우  
+
+![blocking queue](https://media.oss.navercorp.com/user/16758/files/0e8e4880-360a-11ea-9b33-6a6b69afa9ee)
+### 2) 구현
+아래의 예시에서 enqueue(), dequeue()는 synchronized method이므로 실행을 위해서는 BlockingQueue에 대한 lock 필요. 다음은 queue가 가득찬 상황에서 enqueue와 dequeue의 실행 과정
+1. thread1은 enqueue를 위해 대기 중, thread2는 dequeue 호출
+2. thread2는 List에서 객체를 꺼내기 전에 notifyAll() 호출
+3. notifyAll()에 의해 thread1 깨어났지만 lock은 thread2가 가지고 있기 때문에 다시 대기
+4. thread2가 list에서 객체를 꺼내고 lock 해제
+5. thread1이 lock을 획득해서 실행 재개. wait()에서 멈췄으니 while문 조건 체크. queue가 꽉 차지 않았기 때문에 enqueue 실행  
+
+~~~java
+public class BlockingQueue {
+
+  private List queue = new LinkedList();
+  private int  limit = 10;
+
+  public BlockingQueue(int limit){
+    this.limit = limit;
+  }
+
+  public synchronized void enqueue(Object item) throws InterruptedException  {
+    while(this.queue.size() == this.limit) {
+      wait();
+    }
+    if(this.queue.size() == 0) {
+      notifyAll();
+    }
+    this.queue.add(item);
+  }
+
+  public synchronized Object dequeue() throws InterruptedException{
+    while(this.queue.size() == 0){
+      wait();
+    }
+    if(this.queue.size() == this.limit){
+      notifyAll();
+    }
+
+    return this.queue.remove(0);
+  }
+}
+~~~
+# 14. Thread Pools
+### 1) 개념
+thread pool은 동시에 가동하는 thread수에 제한을 둘 때 사용. 새 thread를 생성하는 데 overhead가 발생할 뿐만 아니라 각 thread의 stack을 위한 memory가 할당되어야 하기 때문에 작업을 실행할 때마다 새 thread를 생성하는 대신, thread pool에 작업을 넘기는 방법을 사용함  
+thread pool에서 작업은 내부적으로 blocking queue에 저장되며, thread pool의 thread들은 여기서 작업을 빼서 실행
+### 2) 구현
+thread pool 구현은 두 부분으로 나뉨. ThreadPool class는 thread pool 사용을 위한 공용 interface이고, PoolThread class는 작업을 실행하기 위한 thread 구현  
+- 작업을 실행하기 위해서는 ThreadPool.execute(Runnable r) 호출. 이 Runnable은 내부 blocking queue에 삽입되고, 작업 thread가 가져가기를 기다림
+- PoolThread.run()을 보면, runnable이 queue에서 빠져나와 실행됨. 실행이 완료되면 PoolThread는 사용자에 의해 thread pool이 종료될 때까지 loop를 돌며 queue에 실행할 작업이 있는지 계속 확인
+- thread pool을 정지시키기 위해서는 ThreadPool.stop() 호출. isStopped 변수를 통해 정지되었음을 표시하고, 작업 thread 각각에 doStop()을 호출해 더이상 새 작업을 실행하지 않도록 함
+- PoolThread.doStop()을 보면, this.interrupt() 호출됨. 이 호출을 통해 taskQueue.dequeue() 호출에 의해 대기 상태였던 thread들의 대기 상태를 풀고, InterruptedException과 함께 dequeue() 호출을 빠져나가도록 함. while loop의 조건문에서 isStopped 값을 확인하는데 thread pool이 정지되어 그 값은 true이므로 PoolThread.run()은 종료되고 thread는 죽음
+#### Thread pool : thread pool 사용을 위한 공용 interface
+~~~java
+public class ThreadPool {
+
+    private BlockingQueue taskQueue = null;
+    private List<PoolThread> threads = new ArrayList<PoolThread>();
+    private boolean isStopped = false;
+
+    public ThreadPool(int noOfThreads, int maxNoOfTasks){
+        taskQueue = new BlockingQueue(maxNoOfTasks);
+
+        for(int i=0; i<noOfThreads; i++){
+            threads.add(new PoolThread(taskQueue));
+        }
+        for(PoolThread thread : threads){
+            thread.start();
+        }
+    }
+
+    public synchronized void  execute(Runnable task) throws Exception{
+        if(this.isStopped) throw
+            new IllegalStateException("ThreadPool is stopped");
+
+        this.taskQueue.enqueue(task);
+    }
+
+    public synchronized void stop(){
+        this.isStopped = true;
+        for(PoolThread thread : threads){
+           thread.doStop();
+        }
+    }
+
+}
+~~~
+#### PoolThread class : 작업을 실행하기 위한 thread
+~~~java
+public class PoolThread extends Thread {
+
+    private BlockingQueue taskQueue = null;
+    private boolean       isStopped = false;
+
+    public PoolThread(BlockingQueue queue){
+        taskQueue = queue;
+    }
+
+    public void run(){
+        while(!isStopped()){
+            try{
+                Runnable runnable = (Runnable) taskQueue.dequeue();
+                runnable.run();
+            } catch(Exception e){
+                //log or otherwise report exception,
+                //but keep pool thread alive.
+            }
+        }
+    }
+
+    public synchronized void doStop(){
+        isStopped = true;
+        this.interrupt(); //break pool thread out of dequeue() call.
+    }
+
+    public synchronized boolean isStopped(){
+        return isStopped;
+    }
+}
+~~~
+
+# 15. Compare & Swap
+### 1) 개념
+compare & swap은 동시성 알고리즘을 설계할 때 사용하는 기술로, 어떤 변수의 예상 값과 실제 값을 비교해 같으면 변수의 값을 새로운 값으로 바꾸는 것
+### 2) 어디에 쓰이는가?
+check-act 패턴이란, 변수의 값을 확인하여 이 값을 전제로 다음 동작을 수행하는 것인데, 동시성 알고리즘에서 많이 쓰임
+#### check-act 패턴 예시(원자성 보장X)
+아래의 예시에서 lock()은 locked의 값을 확인해(check) false이면 locked를 true로 바꾸고 true를 반환. 그러나 다수의 thread가 MyLock instance에 접근하면, 동기화되어 있지 않기 때문에 문제 발생  
+따라서 multi-thread 어플리케이션에서 check-act 연산이 제대로 수행되려면 연산의 원자성이 필요. 즉, check-act의 동작 사이에 다른 thread의 간섭을 받지 않아야 함
+~~~java
+class MyLock {
+
+    private boolean locked = false;
+
+    public boolean lock() {
+        if(!locked) {
+            locked = true;
+            return true;
+        }
+        return false;
+    }
+}
+~~~
+#### check-act 예시(원자성 보장)
+synchronized keyword를 통해 lock()은 원자성을 갖게 됨
+~~~java
+class MyLock {
+
+    private boolean locked = false;
+
+    public synchronized boolean lock() {
+        if(!locked) {
+            locked = true;
+            return true;
+        }
+        return false;
+    }
+}
+~~~
+### 3) 원자적 연산으로서의 compare-swap
+다음은 java.util.concurrent package의 AtomicBoolean class를 사용해 lock() 구현한 것. 이 class는 AtomicBoolean instance의 값을 예상 값과 비교하여 두 값이 일치하면 실제 값을 새 값으로 설정하는 compareAndSet() method를 가짐
+~~~java
+public static class MyLock {
+    private AtomicBoolean locked = new AtomicBoolean(false);
+
+    public boolean lock() {
+        return locked.compareAndSet(false, true);
+    }
+
+}
+~~~
+
+# 16. 동기화 장치 해부
+### 1) 동기화 장치 특징
+많은 동기화 장치(lock, semaphore, blocking queue 등)들은 기능적으로 차이가 있어도 내부 설계는 유사하게 이루어져 있음. 대부분의 동기화 장치의 목적은 critical section에 대해 thread들의 동시 접근을 막는 데에 있고 이를 위해 동기화 장치는 다음과 같은 부분을 필요로 함
+* 상태
+* 접근 조건
+* 상태 변경
+* 통지 전략
+* 확인-설정 method
+* 설정 method  
+
+모든 동기화 장치가 이 부분들을 모두 갖고 있는 것은 아니지만 이들 중 하나 이상은 반드시 가짐
+### 2) 상태
