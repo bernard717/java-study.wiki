@@ -272,7 +272,7 @@ thread는 특정 순간에 하나의 state만 가능
 - TIMED_WAITING : A thread that is waiting for another thread to perform an action for up to a specified waiting time
 - TERMINATED : A thread that has exited is in this state  
 
-![thread lifecycle](https://media.oss.navercorp.com/user/16758/files/42c04280-36b8-11ea-835d-f2eb9b70fb4c)
+![thread lifecycle](https://user-images.githubusercontent.com/41356074/72327680-ea5b6600-36f4-11ea-8af4-35e8b886c72b.jpg)
 ### 4) methods of Thread class
 - getName() : thread의 이름 반환
 - getPriority() : thread의 우선순위 반환
