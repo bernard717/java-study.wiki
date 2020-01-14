@@ -1,7 +1,11 @@
 # 1. Multithreading
 ### 1) 개념
 다수의 thread를 동시에 실행하는 것을 multithreading이라고 함
-### 2) 장점
+### 2) unit of concurrency
+- multiprocessing : 여러 processor/CPU가 동시에 실행되는 것으로 동시성 단위는 CPU
+- multitasking : 하나의 CPU에서 여러 task/process가 동시에 실행되는 것으로 동시성 단위는 process
+- multithreading : 같은 프로그램 내의 여러 thread가 동시에 실행되는 것으로 동시성 단위는 thread
+### 3) 장점
 #### 향상된 자원 활용성
 multithreading 이전. 읽기 작업에서는 디스크가 데이터를 읽는 것을 기다리는 데에 CPU시간 대부분을 소모하므로 작업의 순서를 바꿔 CPU 효율성을 높일 수 있음
 ~~~
@@ -35,7 +39,7 @@ while(server is active){
     hand request to worker thread
   }
 ~~~
-### 3) 단점
+### 4) 단점
 #### context switching 비용
 한 thread에서 다른 thread로 전환할 때, CPU는 현재 thread의 로컬 데이터, 프로그램 포인터 등을 저장하고 다음 실행될 thread의 로컬 데이터, 프로그램 포인터 등을 불러와야 함
 #### 자원 소비 증가
@@ -268,7 +272,7 @@ thread는 특정 순간에 하나의 state만 가능
 - TIMED_WAITING : A thread that is waiting for another thread to perform an action for up to a specified waiting time
 - TERMINATED : A thread that has exited is in this state  
 
-![thread lifecycle](https://media.oss.navercorp.com/user/16758/files/afc68780-3308-11ea-808e-757ab849b8fa)
+![thread lifecycle](https://media.oss.navercorp.com/user/16758/files/42c04280-36b8-11ea-835d-f2eb9b70fb4c)
 ### 4) methods of Thread class
 - getName() : thread의 이름 반환
 - getPriority() : thread의 우선순위 반환
@@ -490,7 +494,7 @@ atomic action이 interleave 될 수는 없기 때문에 thread interference에 �
 한 thread가 volatile 변수를 수정할 때, 이 변수만이 main memory로 저장되는 것이 아니라, 이 thread가 volatile 변수를 수정하기 전에 수정한 모든 변수를 함께 main memory에 저장. 그리고 thread가 volatile 변수를 main memory에서 읽어들일 때, volatile 변수를 수정하면서 main memory로 함께 저장된 다른 모든 변수들도 main memory로부터 읽어들임  
 그러나 volatile 변수는 제한적으로 사용되어야 함. 두 thread가 공유되는 변수에 대해 read/write를 모두 실행할 때, main memory에 변화를 저장하기 전에 다른 thread가 접근해 값을 write할 수 있기 때문. 따라서 volatile은 공유되는 변수에 대해 한 thread만 read/write를 하고 나머지 thread들은 read만을 할 때 동기화를 보장 
 
-# 6. Synchronization 방법
+# 6. Synchronized keyword
 ### 1) 개념
 - 공유 자원에 대해 여러 개의 thread가 접근해야 할 때, 그 자원을 한 번에 하나의 thread만 접근할 수 있도록 해야 하는데 이를 synchronization이라 함
 - java에서는 synchronous method 이용. 어떤 thread가 synchronized method 내에 있으면, 다른 어떤 thread도 같은 객체에 대해 다른 synchronized method를 호출할 수 없음
@@ -514,7 +518,7 @@ public class SynchronizedCounter {
 }
 ~~~
 synchronized 함수를 사용하는 것은 다음 두 가지 문제점이 있음
-1. synchronized 함수가 lock이 걸림
+1. synchronized 함수 전체에 lock이 걸림
 2. synchronized 함수를 포함한 객체에 lock이 걸림
 ### 3) synchronized block 사용
 1. synchronized 함수에 lock이 걸리는 문제 해결 - 아래의 예시에서 mlist에 동시에 접근하는 것만 lock하면 되기 때문에 필요한 부분만 synchronized로 묶음
@@ -842,6 +846,26 @@ public class ThreadLocalExample {
 
 }
 ~~~
+### 4) 적용 예시
+thread-safe하지 않은 객체를 만들었는데 동기화된 접근을 피하고 싶은 경우에 사용. 아래의 예시처럼 각 thread가 각각의 instance를 가지도록 할 때 사용
+~~~java
+public class Foo
+{
+    // SimpleDateFormat is not thread-safe, so give one to each thread
+    private static final ThreadLocal<SimpleDateFormat> formatter = new ThreadLocal<SimpleDateFormat>(){
+        @Override
+        protected SimpleDateFormat initialValue()
+        {
+            return new SimpleDateFormat("yyyyMMdd HHmm");
+        }
+    };
+
+    public String formatIt(Date date)
+    {
+        return formatter.get().format(date);
+    }
+}
+~~~
 # 8. Thread signaling
 ### 1) 개념
 thread signaling의 목적은 thread들이 서로 신호를 교환하도록 하는 것
@@ -960,7 +984,7 @@ Thread 3:
    wait for B
    wait for C
 ~~~
-위의 예시에서 thread 2, thread 3은 먼저 A의 lock을 획득해야 C의 lock을 획들할 수 있음. thread 1이 A의 lock을 가지고 있기 때문에 thread 2, thread 3은 일단 A의 lock이 풀릴 때까지 기다려야 하고, B나 C의 lock을 시도하기 전에 반드시 A의 lock을 계속 시도하게 됨
+위의 예시에서 thread 2, thread 3은 먼저 A의 lock을 획득해야 C의 lock을 획득할 수 있음. thread 1이 A의 lock을 가지고 있기 때문에 thread 2, thread 3은 일단 A의 lock이 풀릴 때까지 기다려야 하고, B나 C의 lock을 시도하기 전에 반드시 A의 lock을 계속 시도하게 됨
 #### lock timeout
 thread가 lock을 획득하기 위해 기다리는 시간을 미리 정해놓고, 그 시간 내에 lock을 획득하지 못하면, 자신이 가진 모든 lock을 해제하고 일정 시간 기다린 후 다시 lock 시도
 ~~~ 
@@ -1479,6 +1503,8 @@ blocking queue란, 다음과 같은 상황에 thread를 대기하도록 하는 q
 1. queue에서 element를 빼려고 했는데 queue가 비어있는 경우
 2. queue에 element를 넣으려고 했는데 queue가 꽉 찬 경우  
 
+blocking queue를 사용하면 처리할 수 있는 양보다 훨씬 많은 작업이 생겨 부하가 걸리는 상황에서 작업량을 조절해 애플리케이션이 안정적으로 동작하도록 유도할 수 있음
+
 ![blocking queue](https://media.oss.navercorp.com/user/16758/files/0e8e4880-360a-11ea-9b33-6a6b69afa9ee)
 ### 2) 구현
 아래의 예시에서 enqueue(), dequeue()는 synchronized method이므로 실행을 위해서는 BlockingQueue에 대한 lock 필요. 다음은 queue가 가득찬 상황에서 enqueue와 dequeue의 실행 과정
@@ -1650,15 +1676,72 @@ public static class MyLock {
 }
 ~~~
 
-# 16. 동기화 장치 해부
-### 1) 동기화 장치 특징
-많은 동기화 장치(lock, semaphore, blocking queue 등)들은 기능적으로 차이가 있어도 내부 설계는 유사하게 이루어져 있음. 대부분의 동기화 장치의 목적은 critical section에 대해 thread들의 동시 접근을 막는 데에 있고 이를 위해 동기화 장치는 다음과 같은 부분을 필요로 함
-* 상태
-* 접근 조건
-* 상태 변경
-* 통지 전략
-* 확인-설정 method
-* 설정 method  
+# 16. 동기화 도구 간 비교
+### 1) volatile keyword
+- 여러 thread 중 하나만 쓰기 작업을 하고 나머지 thread들은 읽기 작업만을 하는 경우에만 사용 가능 
+- volatile 변수의 읽기/쓰기는 main memory를 이용하기 때문에 CPU cache를 이용하 때보다 많은 비용이 듦
+- 따라서, volatile keyword는 변수의 가시성 보장이 반드시 필요한 경우에만 사용되어야 함
+### 2) Atomic~~ vs synchronized
+아래의 예시에서는 AtomicInteger의 값을 증가시키는 데 걸리는 시간과 synchronized block 내에서 int값을 증가시키는 데 걸리는 시간을 비교. AtomicInteger가 훨씬 빠르게 동작하는 것을 알 수 있음 
+~~~java
+static final Object LOCK1 = new Object();
+static final Object LOCK2 = new Object();
+static int i1 = 0;
+static int i2 = 0;
+static final AtomicInteger ai1 = new AtomicInteger();
+static final AtomicInteger ai2 = new AtomicInteger();
 
-모든 동기화 장치가 이 부분들을 모두 갖고 있는 것은 아니지만 이들 중 하나 이상은 반드시 가짐
-### 2) 상태
+public static void main(String... args) throws IOException {
+    for(int i=0;i<5;i++) {
+        testSyncInt();
+        testAtomicInt();
+    }
+}
+
+private static void testSyncInt() {
+    long start = System.nanoTime();
+    int runs = 10000000;
+    for(int i=0;i< runs;i+=2) {
+        synchronized (LOCK1) {
+            i1++;
+        }
+        synchronized (LOCK2) {
+            i2++;
+        }
+    }
+    long time = System.nanoTime() - start;
+    System.out.printf("sync + incr: Each increment took an average of %.1f ns%n", (double) time/runs);
+}
+
+private static void testAtomicInt() {
+    long start = System.nanoTime();
+    int runs = 10000000;
+    for(int i=0;i< runs;i+=2) {
+        ai1.incrementAndGet();
+        ai2.incrementAndGet();
+    }
+    long time = System.nanoTime() - start;
+    System.out.printf("incrementAndGet: Each increment took an average of %.1f ns%n", (double) time/runs);
+}
+~~~
+Output:
+~~~
+sync + incr: Each increment took an average of 32.4 ns
+incrementAndGet: Each increment took an average of 20.6 ns
+sync + incr: Each increment took an average of 31.4 ns
+incrementAndGet: Each increment took an average of 12.9 ns
+sync + incr: Each increment took an average of 29.6 ns
+incrementAndGet: Each increment took an average of 12.9 ns
+sync + incr: Each increment took an average of 35.1 ns
+incrementAndGet: Each increment took an average of 16.6 ns
+sync + incr: Each increment took an average of 29.9 ns
+incrementAndGet: Each increment took an average of 13.0 ns
+~~~
+### 3) lock vs synchronized
+ parameters | lock framework | synchronized |
+------------|----------------|--------------| 
+across methods | method1에서 lock()한 후에 method2에서 unlock() 가능 | 불가능
+try to acquire lock | trylock(timeout) method는 가능한 경우에만 자원에 lock 부여 | 불가능
+fair lock management | 오래 기다린 thread에게 lock 넘겨주는 것 가능 | 불가능
+list of waiting threads | waiting threads 목록 확인 가능 | 불가능
+release of lock in exceptions | critical section내의 method에서 예외가 발생하면, unlock() 실행되지 않음 | synchronized는 lock release
