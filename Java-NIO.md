@@ -550,3 +550,20 @@ data가 없는 stream을 확인하지 않기 위해 Selector를 이용함. selec
 
 ![selector and component](https://media.oss.navercorp.com/user/16758/files/3d7e5e80-3bb6-11ea-855f-171f61c716dc)
 
+### 4) Reading Partial Messages
+SelectableChannel을 이용해 data block을 읽으면, 아래 그림처럼 그 data block이 message의 얼만큼을 포함하고 있는지 알 수 없음  
+
+![partial messages](https://user-images.githubusercontent.com/41356074/72729143-1cc40200-3bd2-11ea-8440-4ee15e82422d.jpg)  
+
+이러한 partial messages를 다루는 데는 다음 두가지의 어려움이 있음
+1. data block에 전체 메시지가 있는지 감지하는 것
+2. 나머지 message가 올 때까지 partial message로 어떤 것을 할 것인지  
+
+- data block에 있는 것이 전체 message인지 확인하기 위해서는 Message Reader가 data를 계속 확인해야 함. 만약 data block이 하나 이상의 전체 message를 포함하면, 이 message들은 처리를 위해 pipeline으로 보내짐. 전체 message를 찾는 작업은 자주 반복되므로 이 작업은 최대한 빠르게 진행되어야 함  
+- partial message는 나머지 message가 Channel로부터 도착할 때까지 저장되어야 함  
+이렇게 full message를 감지하고 partial message를 저장하는 것은 Message Reader가 해야할 일. 서로 다른 Channel 객체로부터 들어온 message data가 섞이는 것을 막기 위해, Channel 별로 Message Reader를 따로 둠  
+
+![a message reader per channel](https://user-images.githubusercontent.com/41356074/72729837-7ed13700-3bd3-11ea-88c1-5620d56c1672.jpg)  
+
+Selector에서 읽기 대상인 data를 가진 Channel instance를 검색한 후, 해당 Channel과 연관된 Message Reader는 data를 읽고 이를 message로 나눔. 이렇게 한 결과로 full message가 읽히면, 이 message는 pipeline으로 보내질 수 있음  
+Message Reader는 읽고자 하는 message의 format를 알아야 함. 
