@@ -70,7 +70,7 @@ client가 접속할 때마다 thread가 생성되는데 접속 종료 후에는 
 ### 1) NIO는 Direct Buffer 로 커널 버퍼를 직접 핸들링하기 때문에 빠르다
 기존 java I/O에서의 JVM 내부 메모리로의 복사 문제를 해결하기 위해 NIO에서는 kernel buffer에 직접 접근할 수 있는 class인 buffer class를 제공. 일종의 pointer buffer라고 볼 수 있는데 운영체제가 제공하는 효율적인 I/O handling service를 제공. 이를 통해 복사 문제로 발생한 CPU 자원의 비효율성, I/O 요청 thread가 blocking 되는 문제를 해결할 수 있음  
 
-![buffer class](https://user-images.githubusercontent.com/41356074/72682436-5df3dd80-3b10-11ea-8a03-83d041a0fa05.png)  
+![java nio buffer](https://media.oss.navercorp.com/user/16758/files/91b02100-3b6b-11ea-9fc0-412990183e59)
 
 위의 그림을 보면 buffer는 여러 자료형을 지원하지만 directbuffer는 bytebuffer만 지원하므로 kernel buffer를 직접 사용하고 싶으면 ByteBuffer만 사용해야 함
 ~~~java
@@ -84,19 +84,91 @@ ByteBuffer directBuf = ByteBuffer.allocateDirect(10);
 앞서 말했지만, NIO에서 지원하는 많은 Buffer class 중 ByteBuffer class만 Direct buffer를 지원하기 때문에 kernel buffer에 직접 접근하는 NIO의 장점을 이용하기 위해서는 ByteBuffer의 allocateDirect()라는 method를 이용해야 함
 ### 1) ByteBuffer 생성
 ~~~java
-ByteBuffer buf = ByteBuffer.allocateDirect(10); // 커널 버퍼를 직접 다루는 버퍼!
+ByteBuffer buf = ByteBuffer.allocateDirect(10); // 커널 버퍼를 직접 다루는 버퍼
 buf.clear();
 ~~~
-### 2) ByteBuffer의 네 가지 pointer
+### 2) Basic Buffer Usage
+Buffer를 이용해 data를 read/write하는 것을 다음과 같은 4가지 단계를 거침
+1. Write data into the Buffer
+2. Call buffer.flip()
+3. Read data out of the Buffer
+4. Call buffer.clear() or buffer.compact()  
+
+buffer에 data를 쓸 때, buffer는 얼마나 많은 data를 썼는지 추적. data를 읽어야 할 때, flip()을 이용해 buffer를 writing mode에서 reading mode로 바꿔야 함. reading mode에서는 buffer에 쓰인 모든 data를 읽을 수 있음  
+다 읽고 나면, buffer가 쓸 준비가 되도록 clear를 해줘야 하는데 이를 위해서는 clear() 또는 compact() 호출. clear()는 전체 buffer를 clear하는 반면, compact()는 읽은 data에 대해서만 clear하기 때문에 읽지 않은 data는 buffer의 시작지점으로 옮겨지고 새로운 data는 그 다음부터 쓰여짐
+
+### 3) ByteBuffer의 네 가지 pointer
+buffer는 근본적으로 memory block이기 때문에 여기에 data를 쓸 수 있고 나중에 이를 다시 읽을 수 있음. 이 memory block은 NIO Buffer 객체로 싸여있는데 이 객체가 여러 method를 지원함으로써 memory block을 다루기가 더 쉬워짐  
+![buffer pointers](https://media.oss.navercorp.com/user/16758/files/7266c300-3b6e-11ea-9c5a-319dcb68dd59)
+
 * position : 현재 read/write 할 위치. ByteBuffer에서 get()으로 read를 시도할 경우, position 위치부터 읽기 시작하고 put()으로 write를 시도할 경우 position 위치부터 쓰기 시작함. position 위치는 read/write 작업에 따라 자동으로 위치가 조정됨
-* limit : 현재 ByteBuffer의 유효한 read/write 위치. read/write가 가능한 범위를 나타냄
-* capacity : ByteBuffer의 용량을 나타내므로 항상 ByteBuffer의 끝은 가리킴
+* limit : read/write가 가능한 범위를 나타냄. write mode에서는 limit이 capacity와 같음. write mode에서 read mode로 바뀔 때, write mode의 position을 read mode의 limit이 가리키게 됨. 즉, 쓴 지점까지 읽을 수 있음을 의미
+* capacity : ByteBuffer의 용량을 나타내므로 항상 ByteBuffer의 끝을 가리킴
 * mark : 사용자가 특정 위치를 지정해두면, 되돌아가야할 때 사용 가능  
 #### pointer 사이의 규칙
 아래의 규칙을 어기면서 setter로 지정하면, Exception 발생
 ~~~
 **0<=mark<=position<=limit<=capacity**
 ~~~
+### 4) Buffer methods
+#### Writing data to a buffer
+Buffer에 data를 쓰는 방법은 다음 두 가지
+1. Write data from a Channel into a Buffer
+~~~java
+int bytesRead = inChannel.read(buf); //read into buffer
+~~~
+2. Write data into the Buffer yourself, via the buffer's put() methods.
+~~~java
+buf.put(127);   
+~~~  
+
+#### flip()
+Buffer를 writing mode에서 reading mode로 바꿈. position을 0으로 설정하고, limit을 원래 position 위치로 설정
+
+#### reading data from a buffer
+Buffer에서 data를 읽는 방법은 다음 두 가지
+1. Read data from the buffer into a channel
+~~~java
+int bytesWritten = inChannel.write(buf);  //read from buffer into channel
+~~~
+2. Read data from the buffer yourself, using one of the get() methods
+~~~java
+byte aByte = buf.get();    
+~~~  
+
+#### rewind()
+position은 0으로 설정하고 limit은 그대로 둠으로써 data를 다시 읽을 수 있도록 함
+
+#### clear() and compact()
+data 읽기를 마치고 Buffer로 하여금 쓰기를 하도록 준비시킬 때, clear() 또는 compact() 호출
+* clear() : position을 0으로 설정하고 limit은 capacity로 설정. Buffer 내에 있는 data 자체가 사라지는 것이 아니라 buffer 내의 data가 읽힌 data인지 아닌지도 모르게 만드는 것
+* compact() : 아직 읽어야 하는 data가 남아있는데 일단은 쓰기 작업을 먼저 해야 하는 경우, compact() 호출. compact()는 아직 안 읽은 data를 buffer의 첫 부분에 복사하고 position은 바로 그 다음 index로 설정함으로써 덮어쓰지 못하도록 함
+
+#### mark() and reset()
+mark()를 통해 특정 위치를 정한 후, 나중에 reset()을 호출하면, 해당 위치로 position을 설정할 수 있음
+~~~java
+buffer.mark();
+
+//call buffer.get() a couple of times, e.g. during parsing
+
+buffer.reset();  //set position back to mark
+~~~
+
+#### equals() and compareTo()
+* equals()
+two buffers are equal if:
+1. same type (e.g. char, byte, etc)
+2. 남은 data 양이 같음
+3. 그 남은 data가 모두 같음  
+
+즉, equals는 모든 element를 하나하나 비교하는 것이 아니라 남은 element들만 비교하는 것  
+
+* compareTo()
+두 buffer의 정렬 등의 작업을 위해 남은 element들을 비교. a buffer is considered "smaller" than another buffer if:
+1. The first element which is equal to the corresponding element in the other buffer, is smaller than that in the other buffer.
+2. All elements are equal, but the first buffer runs out of elements before the second buffer does (it has fewer elements)  
+
+
 
 # 4. NIO의 Channel class
 ### 1) 개념
@@ -115,7 +187,7 @@ RandomAccessFile raf = new RandomAccessFile("test.txt", "rw");
 FileChannel cio = raf.getChannel();
 ~~~
 #### FileChannel에서 읽고 쓰는 방법
-ByteBuffer에 있는 내용을 읽고 쓸 수 있음. read 함수를 호출하면, position~limit의 내용을 FileInputStream의 내용으로 채우고 write 함수를 호출하면, position~limit의 내용을 FileOutputStream에 채움
+ByteBuffer에 있는 내용을 읽고 쓸 수 있음. read 함수를 호출하면, position-limit의 내용을 FileInputStream의 내용으로 채우고 write 함수를 호출하면, position-limit의 내용을 FileOutputStream에 채움
 ~~~java
 FileInputStream fis = new FileInputStream("input.txt");
 FileOutputStream fos = new FileOutputStream("output.txt");
@@ -151,3 +223,330 @@ channel.close();
 raf.close();
 ~~~
 flip()은 ByteBuffer에 저장한 후 그 데이터를 읽기 위해서는 반드시 필요한 함수로, limit을 현재 position으로 설정하고 position을 0으로 설정하는 함수. flip()을 쓰지 않으면 position이 쓰기를 마친 지점을 그대로 가리키기 때문에 ByteBuffer에서 read를 수행하면 방금 write한 것이 읽히는 것이 아니라 쓰기를 마친 지점의 다음 index부터 읽힘
+
+### 4) Channel Implementations
+* FileChannel : read data from files / write data to files
+* DatagramChannel : read and write data over the network via UDP
+* SocketChannel : read and write data over the network via TCP
+* ServerSocketChannel : 들어오는 TCP connection을 받아들이도록 허용. 각각의 connection에 대해 SocketChannel 생성
+
+# 5. NIO Scatter / Gather
+### 1) 개념
+scatter/gather는 channel로부터 읽고, channel에 쓰는 데 사용되는 개념으로, 따로 전송된 data들을 묶어서 작업해야 할 때 효과적으로 사용 가능. 예를 들어, header, body로 구성된 message를 서로 다른 buffer에 저장하는 데 사용할 수 있음
+### 2) Scattering Reads
+하나의 channel로부터 읽은 data를 여러 buffer에 저장하는 것  
+![scattering reads](https://media.oss.navercorp.com/user/16758/files/6978f000-3b74-11ea-8f5a-886c75018b3e)  
+
+아래의 예시를 보면, buffer array가 channel.read()의 인자로 들어가는데, header에 data가 꽉 차면, 다음 body에 남은 data가 들어가는 구조. 즉, header의 길이가 128byte로 고정되어 있는 경우에만 적용 가능
+~~~java
+ByteBuffer header = ByteBuffer.allocate(128);
+ByteBuffer body   = ByteBuffer.allocate(1024);
+
+ByteBuffer[] bufferArray = { header, body };
+
+channel.read(bufferArray);
+~~~
+### 3) Gathering Writes
+여러 buffer에서 모은 data를 channel에 쓰는 것  
+
+![gathering write](https://media.oss.navercorp.com/user/16758/files/87932000-3b75-11ea-8f48-f504f8c34aa9)  
+
+아래의 예시에서는 buffer의 내용을 channel에 쓰는 작업을 하는데, buffer의 position과 limit 사이에 있는 data만 쓰기 작업의 대상이므로 gathering write는 scattering read와 다르게 동적으로 변하는 크기를 반영할 수 있음 
+~~~java
+ByteBuffer header = ByteBuffer.allocate(128);
+ByteBuffer body   = ByteBuffer.allocate(1024);
+
+//write data into buffers
+
+ByteBuffer[] bufferArray = { header, body };
+
+channel.write(bufferArray);
+~~~
+
+# 6. NIO Selector
+### 1) 왜 selector를 사용하는가?
+하나의 thread를 통해 여러 개의 channel을 다룰 수 있도록 하는 것이 selector의 장점. OS에서 thread 사이에 switching 하는 것은 overhead가 발생하는 작업일 뿐만 아니라, 각각의 thread가 일정 자원을 소비하기 때문에 thread를 적게 생성할수록 좋음  
+그러나 여러 개의 core를 가진 CPU에서 multitasking 하지 않는 것도 자원의 낭비일 수 있기 때문에 thread 수를 적절히 조절하는 것이 중요함  
+![selector handling three threads](https://media.oss.navercorp.com/user/16758/files/9af2bb00-3b76-11ea-81a7-0a11a1183b70)
+
+### 2) 생성 및 등록
+#### Selector 생성
+~~~java
+Selector selector = Selector.open();
+~~~
+#### Registering Channels with the Selector
+channel을 selector와 사용하기 위해서는 등록 과정이 필요함. 그런데, Channel은 Selector와 사용하기 위해서는 non-blocking mode가 되어야 함. 따라서 non-blocking mode를 지원하지 않는 FileChannel은 Selector를 사용할 수 없고 그 외의 SocketChannel 등은 사용 가능  
+아래의 예시를 보면 register() method에 두 번째 매개변수가 있는 것을 확인 가능. 이것은 'interest set'을 가리키는데, selector를 통해 Channel에서 받아들일 것 중에 어떤 event에 관심이 있는 지를 나타내는 것. event의 종류에는 다음 네 가지가 있음
+1. Connect : 다른 server에 성공적으로 연결된 경우 "connect ready"
+2. Accept : incoming connection을 받아들이는 경우 "accept ready"
+3. Read : 읽을 수 있는 data를 가진 경우 "read ready"
+4. Write : channel에 data를 쓰는 것이 가능한 경우 "write ready"  
+
+이러한 네 가지 사건을 다음과 같은 상수로 나타냄
+1. SelectionKey.OP_CONNECT
+2. SelectionKey.OP_ACCEPT
+3. SelectionKey.OP_READ
+4. SelectionKey.OP_WRITE  
+
+~~~java
+channel.configureBlocking(false);
+
+SelectionKey key = channel.register(selector, SelectionKey.OP_READ);
+~~~
+
+### 3) SelectionKey
+앞서 살펴봤듯이, register()를 이용해 Channel을 Selector에 등록하면, SelectionKey 객체를 반환하는데 이 SelectionKey 객체는 다음과 같은 속성을 가짐
+1.  The interest set
+2. The ready set
+3. The Channel
+4. The Selector
+5. An attached object (optional)  
+
+#### Interest Set
+"selecting"에서 관심이 있는 사건의 집합으로 다음과 같이 확인 가능
+~~~java
+int interestSet = selectionKey.interestOps();
+
+boolean isInterestedInAccept  = interestSet & SelectionKey.OP_ACCEPT;
+boolean isInterestedInConnect = interestSet & SelectionKey.OP_CONNECT;
+boolean isInterestedInRead    = interestSet & SelectionKey.OP_READ;
+boolean isInterestedInWrite   = interestSet & SelectionKey.OP_WRITE;
+~~~
+
+#### Ready set
+channel이 준비된 작업들의 집합을 나타냄. selection 이후에 ready set에 접근하게 됨
+~~~java
+int readySet = selectionKey.readyOps();
+
+selectionKey.isAcceptable();
+selectionKey.isConnectable();
+selectionKey.isReadable();
+selectionKey.isWritable();
+~~~
+
+#### Channel + Selector
+Selectionkey를 통해 channel, selector에 접근하는 방법은 다음과 같음
+~~~java
+Channel  channel  = selectionKey.channel();
+
+Selector selector = selectionKey.selector();    
+~~~
+
+### 4) Selecting Channels via a Selector
+Selector에 하나 이상의 channel을 등록했다면, select() method를 이용해 관심있는 event에 대해 "ready" 상태인 channel을 반환. 예를 들어, read-ready인 channel에 관심이 있다면, select()를 통해 해당 channel을 받을 수 있음. 다음은 select() method 종류
+* int select() : 등록한 사건에 대해 ready 상태인 channel이 나타날 때까지 block
+* int select(long timeout) : select()와 같은 동작을 하지만 정해진 timeout이 끝날 때까지만 block
+* int selectNow() : ready 상태인 channel 아무거나 반환하기 때문에 block도 하지 않음  
+
+해당 method를 통해 반환된 int값은 마지막으로 select()를 호출한 시점부터 ready 상태가 된 channel 개수를 나타냄
+
+#### selectedKeys()
+select()를 통해 ready 상태인 channel이 하나 이상임을 알았을 때, selectedKeys() method를 호출함으로써 ready channel에 접근 가능
+~~~java
+Set<SelectionKey> selectedKeys = selector.selectedKeys();
+~~~
+SelectionKey는 해당 selector에 대한 channel 등록을 나타내는 key
+~~~java
+Set<SelectionKey> selectedKeys = selector.selectedKeys();
+
+Iterator<SelectionKey> keyIterator = selectedKeys.iterator();
+
+while(keyIterator.hasNext()) {
+    
+    SelectionKey key = keyIterator.next();
+
+    if(key.isAcceptable()) {
+        // a connection was accepted by a ServerSocketChannel.
+
+    } else if (key.isConnectable()) {
+        // a connection was established with a remote server.
+
+    } else if (key.isReadable()) {
+        // a channel is ready for reading
+
+    } else if (key.isWritable()) {
+        // a channel is ready for writing
+    }
+
+    keyIterator.remove();
+}
+~~~
+위의 예시에서 selected key set 내의 각 key에 대해, key에 의해 참조된 channel이 어떤 것에 대해 ready 상태인지를 결정  
+각 iteration에서 마지막에 keyIterator.remove()를 호출하는데, 이는 selector가 스스로 selected key set에서 selectionkey instance를 제거하지 않기 때문. channel을 처리하는 것이 끝나면, 이 remove 작업을 해줘야 하고 channel이 다시 "ready" 상태가 되면 selected key set에 다시 추가됨
+
+### 5) wakeup() and close()
+#### wakeup()
+select()를 호출했는데 block된 thread는 channel이 준비되지 않았어도 select()를 떠나도록 할 수 있음. 이를 위해서는 해당 Selector에 대해 다른 thread가 Selector.wakeup()를 호출해야 함
+#### close()
+Selector 사용이 끝나면 close() 호출. 이를 통해 Selector를 닫고, Selector에 등록된 SelectionKey를 무력화함. channel들이 닫히는 것은 아님
+
+### 6) full selector example
+~~~java
+Selector selector = Selector.open();
+
+channel.configureBlocking(false);
+
+SelectionKey key = channel.register(selector, SelectionKey.OP_READ);
+
+
+while(true) {
+
+  int readyChannels = selector.selectNow();
+
+  if(readyChannels == 0) continue;
+
+
+  Set<SelectionKey> selectedKeys = selector.selectedKeys();
+
+  Iterator<SelectionKey> keyIterator = selectedKeys.iterator();
+
+  while(keyIterator.hasNext()) {
+
+    SelectionKey key = keyIterator.next();
+
+    if(key.isAcceptable()) {
+        // a connection was accepted by a ServerSocketChannel.
+
+    } else if (key.isConnectable()) {
+        // a connection was established with a remote server.
+
+    } else if (key.isReadable()) {
+        // a channel is ready for reading
+
+    } else if (key.isWritable()) {
+        // a channel is ready for writing
+    }
+
+    keyIterator.remove();
+  }
+}
+~~~
+
+# 7. java NIO vs IO
+### 1) Stream Oriented vs Buffer Oriented
+#### stream oriented
+java IO가 stream oriented라는 것은, stream으로부터 한 번에 하나 이상의 byte를 읽는다는 것으로, 이 byte들은 cache로 저장되지 않음. stream 내에서 앞뒤로 움직이는 것은 불가능 
+#### buffer oriented
+읽은 data를 buffer에 저장하기 때문에 필요하면 buffer 내에서 앞뒤로 움직일 수 있고 이는 작업 시 유연성을 부여. 하지만 buffer에 원하는 data가 모두 있는지 확인할 필요가 있고 아직 작업하지 않은 data 위에 다른 data를 덮어쓰는 것도 피해야 함
+
+### 2) How NIO and IO Influences Application Design
+NIO와 IO 사이에서 하나를 선태가는 것은 application design에서 다음과 같은 측면에 영향을 줄 것
+1. The API calls to the NIO or IO classes
+2. The processing of data
+3. The number of thread used to process the data  
+
+#### The API calls
+NIO를 사용할 때와 IO를 사용할 때의 API call이 다른 것은 당연. InputStream 등을 통해 byte를 읽는 대신, 읽은 data는 buffer에 저장된 후에 처리될 수 있음
+
+#### The processing of data
+예를 들어 다음과 같은 textual data를 기반으로 한 stream을 처리한다고 하자
+~~~
+Name: Anna
+Age: 25
+Email: anna@mailserver.com
+Phone: 1234567890
+~~~
+위와 같은 data를 처리하기 위해 IO design에서는 아래와 같은 프로그램 이용
+~~~java
+InputStream input = ... ; // get the InputStream from the client socket
+
+BufferedReader reader = new BufferedReader(new InputStreamReader(input));
+
+String nameLine   = reader.readLine();
+String ageLine    = reader.readLine();
+String emailLine  = reader.readLine();
+String phoneLine  = reader.readLine();
+~~~
+각 줄을 읽을 때마다 변수에 문자열이 할당됨. 즉, 읽어야 할 새로운 data가 있을 때만 프로그램이 진행되고 각 단계마다 data가 무엇인지 알게 됨. data의 특정 부분을 읽는 방식으로 thread가 진행되고 나면, 다시 돌아와서 읽지는 않음  
+![reading data from a blocking stream](https://media.oss.navercorp.com/user/16758/files/cbddea80-3b8c-11ea-9dfb-4d10a8bca8f1)
+
+다음은 NIO design에서 같은 data를 처리하기 위해 사용하는 프로그램
+~~~java
+ByteBuffer buffer = ByteBuffer.allocate(48);
+
+int bytesRead = inChannel.read(buffer);
+~~~
+두 번째 줄을 보면, channel에서 읽은 data를 ByteBuffer에 넣는데, 원하는 data 전부가 buffer에 저장되었는지는 알 수 없음. 알 수 있는 것은 buffer에 몇 byte 정도 존재하기는 한다는 것뿐이므로 작업을 하기에는 더 어려움. 원하는 data가 제대로 들어왔는지 확인할 수 있는 방법이 따로 없기 때문에 하나하나 확인해봐야 함
+~~~java
+ByteBuffer buffer = ByteBuffer.allocate(48);
+
+int bytesRead = inChannel.read(buffer);
+
+while(! bufferFull(bytesRead) ) {
+    bytesRead = inChannel.read(buffer);
+}
+~~~
+위의 예시는 data를 사용하기 전에 제대로 들어왔는지 확인하는 프로그램으로, bufferFull()은 buffer에 읽은 data가 얼마나 들어왔는지를 추적하는 method  
+![java nio reading data](https://media.oss.navercorp.com/user/16758/files/9df8a600-3b8c-11ea-990d-d74bd27d3d2a)
+
+### 3) 요약
+#### NIO
+NIO는 하나 혹은 적은 수의 thread를 이용해 여러 개의 channel(network connections or files)를 관리할 수 있도록 하지만, blocking stream에서 data를 읽는 것보다 data를 parsing하는 작업이 더 복잡할 수도 있음  
+그래서 chat server처럼 수많은 connection을 동시에 관리해야 하는데 각 connection에서 보내는 data가 적은 경우에는 NIO server를 사용하는 것이 좋음  
+![java nio thread and connection](https://media.oss.navercorp.com/user/16758/files/ac938d00-3b8d-11ea-9da7-fc27b957f46f)
+
+#### IO
+반면 적은 수의 connection에 대해 한 번에 많은 양의 data를 주고 받는다면, classic IO server가 효과적  
+![java io thread and connection](https://media.oss.navercorp.com/user/16758/files/b1584100-3b8d-11ea-9771-bb8e356771e3)
+
+# 8. How Java I/O Works Internally at Lower Level?
+### 1) Buffer Handling and Kernel vs User Space
+"input/output"은 buffer에서 data를 넣고 빼는 것, 그 이상도 이하도 아님. 아래의 그림은 block data가 하드디스크와 같은 외부 자원으로부터 실행 중인 process의 memory 영역(e.g. RAM)에 어떻게 들어가는지에 대한 논리적 도식이고 각 단계는 다음과 같음
+1. process가 read() system call을 호출함으로써 buffer가 채워져야 함을 요청
+2. kernel이 disk controller에게 disk로부터 data를 가져오도록 명령 전달
+3. disk controller는 DMA에 의해 CPU 도움 없이, data를 kernel memory buffer에 write
+4. disk controller가 buffer 채우는 작업을 마치면, kernel이 kernel 영역 내의 임시 buffer에 있던 data를 process에 의해 특정된 buffer에 복사 (단, process에 의해 요청된 data가 이미 kernel 영역에 있다면, 곧바로 복사해 줄 수 있고, 없으면 kernel이 data를 가져오는 동안 process는 정지)  
+![buffer handling and kernel vs user space](https://media.oss.navercorp.com/user/16758/files/88d44500-3b95-11ea-80ce-977d9909d098)
+### 2) Virtual Memory
+virtual memory는 다음과 같은 두 가지 이점을 가짐
+1. 하나 이상의 가상 주소가 같은 물리적 메모리를 참조 가능
+2. 가상 메모리 공간이 실제 하드웨어 메모리 공간보다 클 수 있음  
+
+앞의 section을 보면, '왜 disk controller로 하여금 data를 user space의 buffer로 곧바로 보내는 대신, kernel space에서 user buffer로 data를 복사할까?'라는 의문이 생김. 이는 virtual memory와 그로 인한 위의 장점 1번 때문  
+
+![kernel vs user (2)](https://media.oss.navercorp.com/user/16758/files/9093e980-3b95-11ea-9225-bb603e96c633)
+
+kernel space의 주소를 user space의 가상 주소와 같은 물리적 주소에 mapping함으로써, 물리적 메모리 주소에만 접근할 수 있는 DMA hardware가 buffer에 채운 것이 kernel과 user space process 모두에게 visible  
+이를 통해 kernel과 user space 사이의 복사본을 만들 필요가 없지만, kernel과 user buffer가 같은 page 정렬을 공유해야 함. buffer는 disk controller가 사용하는 block size의 배수가 되어야 함
+
+### 3) Memory Paging
+virtual memory의 두 번째 이점을 위해, virtual memory paging이 필요함
+
+
+
+
+# 9. NIO: Non-blocking Server
+### 1) Non-blocking IO Pipelines
+non-blocking IO pipeline은 non-blocking IO를 처리하는 component의 chain  
+
+![non-blocking IO pipeline](https://media.oss.navercorp.com/user/16758/files/b11c6d80-3bae-11ea-827f-b1fc1c93890a)  
+
+- component는 Selector를 이용해서 Channel이 읽기 대상인 data를 언제 갖는지 확인. 그러면, component가 input data를 읽고 이에 따라 output을 만들어냄. 그 output은 다시 channel에 쓰임 
+- non-blocking IO pipeline은 꼭 data에 대해 읽기/쓰기 작업을 모두 해야하는 것은 아님. data를 읽기만 할 수도, 쓰기만 할 수도 있음
+- 위의 도식은 하나의 component만 보여주지만, 들어오는 data를 처리하는 하나 이상의 component를 가질 수 있음
+- 여러 channel로부터 동시에 읽기도 가능 (e.g. reading data from multiple SocketChannels)
+### 2) Non-blocking vs Blocking IO Pipelines
+non-blocking IO pipeline과 blocking IO pipeline 사이의 가장 큰 차이는 underlying channel(socket/file)로부터 data를 어떻게 읽는가임
+#### IO pipelines
+IO pipeline은 어떤 stream으로부터 data를 읽고 해당 data를 일관성 있는 메시지로 분리. 여기서는 stream을 message로 나누는 component를 Message Reader라고 함  
+
+![message reader](https://media.oss.navercorp.com/user/16758/files/0147ff80-3bb0-11ea-8874-4e33aec5f06c)  
+
+blocking IO pipeline은 InputStream과 같은 interface를 사용하는데, 이는 channel로부터 한 번에 한 byte씩 읽고 data가 읽기 준비가 될 때까지 block 됨. 이러한 blocking Message Reader는 stream에 읽기 대상 data가 없는 경우나 일부분만 있을 경우 등에 대해서 처리해줄 필요가 없음
+
+#### Blocking IO Pipeline Drawbacks
+위에서처럼 blocking Message Reader가 사용하기 쉬운 대신, message로 나뉘는 각 stream에 대해 별도의 thread를 요구한다는 단점이 있음. 이는 각 stream의 IO interface는 읽기 대상인 data가 생길 때까지 block하기 때문. 어떤 thread가 stream으로부터 읽기를 시도하면, 읽기 대상인 data가 있을 때까지 block  
+만약 IO pipeline이 많은 수의 동시 connection을 다뤄야 하는 server의 일부라면, server는 각각의 active ingoing connection에 대해 thread 하나를 필요로 할 것. 이는 server가 약 몇 백개의 동시 connection만 다룬다면 문제가 없지만, 만약 server가 몇 백만의 동시 connection을 다룬다면, 이러한 design에는 문제 발생. 각 thread는 각각의 stack 때문에 32bit JVM에서는 320K, 64bit JVM에서는 640K의 memory를 필요로 하므로 1,000,000개의 thread는 1TB의 memory를 필요로 함  
+하지만 thread 수를 제한하기 위해 많은 server가 thread pool을 사용하여 한 번에 일정한 수의 connection으로부터만 message를 읽도록 함. 그러한 connection들이 queue에 들어가서, thread들이 각각의 connection에 대해 queue에 들어온 순서대로 작업을 수행하고 다음은 그러한 동작을 도식으로 나타낸 것  
+
+![stream to queue](https://media.oss.navercorp.com/user/16758/files/38b7ab80-3bb2-11ea-83a0-9d5a47b5d3a7)
+
+하지만 이러한 design은 각 connection마다 data를 자주 보낼 때 효과적임. 만약 각 connection이 긴 시간동안 비활성화되면, 그러한 비활성화된 connection이 thread pool에 있는 thread들을 block할 것. 이는 server가 느려지고 반응성이 낮아지는 것을 의미  
+이러한 문제를 해결하기 위해 thread 수를 늘릴 수 있는데 이는 앞서 말했듯이 thread 수 증가에 따른 자원 낭비를 일으킬 수 있음
+
+### 3) Basic Non-blocking IO Pipeline Design
+non-blocking IO pipeline은 하나의 thread를 여러 stream에서 message를 읽는 데 사용. 이는 stream들이 non-blocking mode가 되어야 가능. non-blocking mode에 있을 때, stream에서 data를 읽으러고 하면, 0이나 그 이상의 byte를 반환  
+data가 없는 stream을 확인하지 않기 위해 Selector를 이용함. select()를 이용하면 읽을 data가 있는 channel만 반환  
+
+![selector and component](https://media.oss.navercorp.com/user/16758/files/3d7e5e80-3bb6-11ea-855f-171f61c716dc)
+
