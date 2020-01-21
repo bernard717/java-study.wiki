@@ -566,4 +566,119 @@ SelectableChannel을 이용해 data block을 읽으면, 아래 그림처럼 그 
 ![a message reader per channel](https://user-images.githubusercontent.com/41356074/72729837-7ed13700-3bd3-11ea-88c1-5620d56c1672.jpg)  
 
 Selector에서 읽기 대상인 data를 가진 Channel instance를 검색한 후, 해당 Channel과 연관된 Message Reader는 data를 읽고 이를 message로 나눔. 이렇게 한 결과로 full message가 읽히면, 이 message는 pipeline으로 보내질 수 있음  
-Message Reader는 읽고자 하는 message의 format를 알아야 함. 
+Message Reader는 읽고자 하는 message의 format를 알아야 함
+
+
+# 10. NIO AsynchronousFileChannel
+### 1) 개념
+AsynchronousFileChannel은 file을 읽고 쓰는 것을 비동기적으로 할 수 있게 함
+
+### 2) Creating an AsynchronousFileChannel
+~~~java
+Path path = Paths.get("data/test.xml");
+
+AsynchronousFileChannel fileChannel = AsynchronousFileChannel.open(path, StandardOpenOption.READ);
+~~~
+
+### 3) Reading Data
+AsynchronousFileChannel로부터 data를 읽는 방법은 다음 두 가지
+#### 방법 1 : Reading Data via a Future
+첫 번째 매개변수는 ByteBuffer, 두 번재 매개변수는 읽기 시작할 file 내 byte position
+~~~java
+Future<Integer> operation = fileChannel.read(buffer, 0);
+~~~
+read() method는 읽기 작업이 다 끝나지 않았어도 곧바로 반환. read()에 의해 반환된 Future instance의 isDone()을 통해 읽기 작업이 언제 끝나는지 확인 가능
+~~~java
+AsynchronousFileChannel fileChannel = AsynchronousFileChannel.open(path, StandardOpenOption.READ);
+
+ByteBuffer buffer = ByteBuffer.allocate(1024);
+long position = 0;
+
+Future<Integer> operation = fileChannel.read(buffer, position);
+
+while(!operation.isDone());
+
+buffer.flip();
+byte[] data = new byte[buffer.limit()];
+buffer.get(data);
+System.out.println(new String(data));
+buffer.clear();
+~~~
+위의 예시는 CPU 활용 면에서 효율적이지 않지만 읽기 작업이 완료될 때까지 어떻게든 기다리긴 해야 함
+
+#### 방법 2 : Reading Data Via a CompletionHandler
+읽기 작업이 끝나면, CompletionHandler의 completed()가 호출됨. completed()의 매개변수로 Integer는 읽은 byte수를 나타내고 attachment는 read()로 전달되고 attachment로 어떤 객체를 사용할지는 자유. 만약 읽기 작업이 실패하면, failed()가 대신 호출됨
+~~~java
+fileChannel.read(buffer, position, buffer, new CompletionHandler<Integer, ByteBuffer>() {
+    @Override
+    public void completed(Integer result, ByteBuffer attachment) {
+        System.out.println("result = " + result);
+
+        attachment.flip();
+        byte[] data = new byte[attachment.limit()];
+        attachment.get(data);
+        System.out.println(new String(data));
+        attachment.clear();
+    }
+
+    @Override
+    public void failed(Throwable exc, ByteBuffer attachment) {
+
+    }
+});
+~~~
+### 4) Writing Data
+Reading data와 마찬가지로 두 가지 방법이 있음
+#### 방법 1 : Writing Data Via a Future
+~~~java
+Path path = Paths.get("data/test-write.txt");
+AsynchronousFileChannel fileChannel = AsynchronousFileChannel.open(path, StandardOpenOption.WRITE);
+
+ByteBuffer buffer = ByteBuffer.allocate(1024);
+long position = 0;
+
+buffer.put("test data".getBytes());
+buffer.flip();
+
+Future<Integer> operation = fileChannel.write(buffer, position);
+buffer.clear();
+
+while(!operation.isDone());
+
+System.out.println("Write done");
+~~~
+만약 file이 없으면 java.nio.file.NoSuchFileException 발생하므로 다음과 같이 미리 조치를 해야 함
+~~~java
+if(!Files.exists(path)){
+    Files.createFile(path);
+}
+~~~
+#### 방법 2 : Writing Data Via a CompletionHandler
+~~~java
+Path path = Paths.get("data/test-write.txt");
+if(!Files.exists(path)){
+    Files.createFile(path);
+}
+AsynchronousFileChannel fileChannel = 
+    AsynchronousFileChannel.open(path, StandardOpenOption.WRITE);
+
+ByteBuffer buffer = ByteBuffer.allocate(1024);
+long position = 0;
+
+buffer.put("test data".getBytes());
+buffer.flip();
+
+fileChannel.write(buffer, position, buffer, new CompletionHandler<Integer, ByteBuffer>() {
+
+    @Override
+    public void completed(Integer result, ByteBuffer attachment) {
+        System.out.println("bytes written: " + result);
+    }
+
+    @Override
+    public void failed(Throwable exc, ByteBuffer attachment) {
+        System.out.println("Write failed");
+        exc.printStackTrace();
+    }
+});
+~~~
