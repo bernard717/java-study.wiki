@@ -272,7 +272,7 @@ thread는 특정 순간에 하나의 state만 가능
 - TIMED_WAITING : A thread that is waiting for another thread to perform an action for up to a specified waiting time
 - TERMINATED : A thread that has exited is in this state  
 
-![thread lifecycle](https://user-images.githubusercontent.com/41356074/72327680-ea5b6600-36f4-11ea-8af4-35e8b886c72b.jpg)
+![thread lifecycle](https://media.oss.navercorp.com/user/16758/files/42c04280-36b8-11ea-835d-f2eb9b70fb4c)
 ### 4) methods of Thread class
 - getName() : thread의 이름 반환
 - getPriority() : thread의 우선순위 반환
@@ -1745,3 +1745,380 @@ try to acquire lock | trylock(timeout) method는 가능한 경우에만 자원�
 fair lock management | 오래 기다린 thread에게 lock 넘겨주는 것 가능 | 불가능
 list of waiting threads | waiting threads 목록 확인 가능 | 불가능
 release of lock in exceptions | critical section내의 method에서 예외가 발생하면, unlock() 실행되지 않음 | synchronized는 lock release
+
+
+# 17. Java ExecutorService
+### 1) Task Delegation
+아래의 도식은 thread가 비동기적 실행을 위해 ExecutorService에게 task를 위임하는 것을 나타냄. thread가 ExecutorService에게 task를 위임하고 나면, thread는 그 위임한 task의 실행과는 별개로 자신의 일을 계속 함  
+![task delegation](https://media.oss.navercorp.com/user/16758/files/f19b7600-37bf-11ea-867e-1dd053fe275f)
+
+### 2) 예시
+아래 예시의 동작 순서는 다음과 같음
+1. ExecutorService가 Executors.newFixedThreadPool() method에 의해 생성됨. task를 실행하는 10개의 thread로 이뤄진 thread pool을 생성
+2. execute()에 Runnable을 anonymous implementation. 이를 통해 Runnable은 ExecutorService 내의 thread들 중 하나에 의해 실행됨  
+
+~~~java
+ExecutorService executorService = Executors.newFixedThreadPool(10);
+
+executorService.execute(new Runnable() {
+    public void run() {
+        System.out.println("Asynchronous task");
+    }
+});
+
+executorService.shutdown();
+~~~
+### 3) ExecutorService Implementations
+ExecutorService는 interface이기 때문에 이를 사용하기 위해서는 implement 해야 하고 다음은 그 두 종류
+* ThreadPoolExecutor
+* ScheduledThreadPoolExecutor  
+
+### 4) ExecutorService 사용법
+#### Execute Runnable
+비동기적으로 작업을 실행하는데, 실행한 Runnable의 결과를 얻을 수 있는 방법이 없음. 이를 위해선 Callable을 사용해야 함
+~~~java
+ExecutorService executorService = Executors.newSingleThreadExecutor();
+
+executorService.execute(new Runnable() {
+    public void run() {
+        System.out.println("Asynchronous task");
+    }
+});
+
+executorService.shutdown();
+~~~
+#### Submit Runnable
+execute와 유사하지만, Future 객체를 return. 이를 통해 Runnable이 제대로 완료되었는지 확인 가능
+~~~java
+Future future = executorService.submit(new Runnable() {
+    public void run() {
+        System.out.println("Asynchronous task");
+    }
+});
+
+future.get();  //returns null if the task has finished correctly.
+~~~
+#### Submit Callable
+submit Runnable과 비슷하지만, 결과 값을 return
+~~~java
+Future future = executorService.submit(new Callable(){
+    public Object call() throws Exception {
+        System.out.println("Asynchronous Callable");
+        return "Callable Result";
+    }
+});
+
+System.out.println("future.get() = " + future.get());
+~~~
+Output:
+~~~
+Asynchronous Callable
+future.get() = Callable Result
+~~~
+
+### 5) Runnable vs Callable
+#### 공통점
+- thread나 ExecutorService에 의해 동시에 실행될 수 있는 task를 나타내는 interface
+- 하나의 method만 가짐
+#### 차이점
+- Runnable의 함수 run()은 아무것도 반환하지 않는 반면, Callable의 함수 call()은 Object를 반환할 수 있음
+- run()과 다르게 call()은 exception을 throw 가능
+- 따라서 ExecutorService에게 task를 주고 결과를 받고 싶다면 Callable을, 받지 않아도 된다면 Runnable을 사용하면 됨
+#### Runnable interface declaration
+~~~java
+public interface Runnable {
+    public void run();
+}
+~~~
+#### Callable interface declaration
+~~~java
+public interface Callable{
+    public Object call() throws Exception;
+}
+~~~
+
+### 6) ExecutorService Shutdown
+ExecutorService 사용이 완료되었으면, thread가 더이상 실행되지 않도록 닫아줘야 함. application내의 main()에 의해 실행된 main thread가 application 외부로 빠져도, 실행 중인 ExecutorService가 잇으면 application이 계속해서 실행됨. 즉, ExecutorService 내에서 실행 중인 thread가 JVM이 끝나지 못하게 함
+#### shutdown()
+ExecutorService 내의 thread를 끝내기 위해서 shutdown() 호출. ExecutorService가 곧바로 끝나는 것은 아니고 새로운 task를 더이상 받지 않고 모든 thread가 현재 task를 마치면 끝남. shutdown()이 호출되기 전에 ExecutorService에 제출된 task들은 모두 실행됨.
+~~~java
+executorService.shutdown();
+~~~
+#### shutdownNow()
+ExecutorService를 곧바로 끝내기 위해서는 shutdownNow() 호출. 실행 중인 task도 모두 멈추게 하고 끝냄. 
+~~~java
+executorService.shutdownNow();
+~~~
+#### awaitTermination()
+awaitTermination()은 ExecutorService가 완전히 끝나기 전에는 이를 호출하는 thread를 block
+~~~java
+executorService.shutdown();
+
+executorService.awaitTermination();
+~~~
+
+
+# 18. ThreadPoolExecutor
+### 1) 개념
+ThreadPoolExecutor는 ExecutorService interface의 implementation으로, 주어진 task(Callable 또는 Runnable)를 내부의 thread들을 이용해 수행함. ThreadPoolExecutor는 다양한 개수의 thread를 가질 수 있는데 pool 안에 있는 thread 수는 다음 세 변수를 통해 결정됨
+* corePoolSize  
+  * target size로, 실행할 task가 없어도 이 size로 유지하고자 함
+  * 만약 corePoolSize보다 적은 수의 thread들이 thread pool에 생성되어 있다면, idle thread가 있어도 새로운 thread를 생성
+  * work queue가 꽉 찬 상태가 아니라면 새로운 thread를 생성하지도 않음
+* maximumPoolSize  
+  * 동시에 active 상태인 thread의 최대 개수
+* keepalive time
+  * keep-alive time보다 오래 idle 상태인 thread는 제거될 thread 후보가 되고 현재 pool size가 core size보다 크면 종료됨
+
+![ThreadPoolExecutor](https://media.oss.navercorp.com/user/16758/files/bcdfec80-37c8-11ea-9d30-e6bf741dc562)
+
+### 2) Creating a ThreadPoolExecutor
+다음과 같이 생성할 수 있지만, 모든 매개변수를 정해야 하는 것이 아니면 매개변수들 중 일부만 설정해서 생성할 수 있음
+~~~java
+int  corePoolSize  =    5;
+int  maxPoolSize   =   10;
+long keepAliveTime = 5000;
+
+ExecutorService threadPoolExecutor =
+        new ThreadPoolExecutor(
+                corePoolSize,
+                maxPoolSize,
+                keepAliveTime,
+                TimeUnit.MILLISECONDS,
+                new LinkedBlockingQueue<Runnable>()
+                );
+~~~
+keep-alive time과 core pool size를 적절히 조절함으로써 idle thread가 소유하던 자원을 되찾게 할 수 있음. 반대로 나중에 thread가 더 필요할 때는 이렇게 idle thread를 없앤 것이 latency를 유발하는 문제가 될 수 있기 때문에 일종의 trade-off 문제 
+
+### 3) newFixedThreadPool vs newCachedThreadPool
+#### 개념
+- newFixedThreadPool : core pool size와 maximum pool size를 같게 설정
+- newCachedThreadPool : maximum pool size는 Integer.MAX_VALUE로, core pool size는 0, keep-alive time은 1분으로 설정해서, thread pool size가 무한정으로 커질 수 있지만 요구가 줄어들면 그 size가 작아짐
+#### 비교
+- newCachedThreadPool factory가 일반적으로 fixed thread pool보다 나은 성능을 보임
+- newCachedThreadPool이 효과적인 경우는 many short-lived asynchronous task를 실행하는 프로그램일 때(e.g. small program / lightly loaded server) 실행을 위한 호출에서, 이전에 만들어진 thread를 다시 사용할 수도 있음 
+- fixed size thread pool이 더 효과적인 경우는, 자원 관리 목적으로 동시에 동작하는 task의 수를 제한해야 할 때(e.g. heavily loaded server) 
+
+### 4) Managing Queued Tasks
+#### 문제
+제한 없는 thread 생성은 여러 가지 문제를 유발하기 때문에 fixed-sized thread pool을 이용하는 것. 그러나 만약 새로운 요청이 들어오는 속도가 이를 처리하는 속도보다 빠르면, 그 요청들은 queue에 쌓이게 됨. thread pool을 통해 thread 자체를 queue에 쌓지 않고 runnable을 queue에 쌓기 때문에 훨씬 효율적이지만, 그래도 자원 고갈의 위험은 남아있음  
+queue는 일시적으로 task가 많아지는 것을 완화하는 데 도움이 될 수 있지만, task가 그 이상으로 빠르게 들어오면, memory 고갈을 피하기 위해 도착 속도를 조절해야 함. task queue가 계속 증가하면, memory 고갈 전부터 이미 반응 속도는 계속 나빠졌을 것 
+#### ThreadPoolExecutor의 해결책
+ThreadPoolExecutor는 실행을 기다리는 task들을 갖고 있는 BlockingQueue를 지원함. task queing에는 세 가지 방법이 이용됨
+1. unbounded queue
+newFixedThreadPool 또는 newSingleThreadExecutor의 default queue는 unbounded queue인 LinkedBlockingQueue. 모든 worker thread가 바쁜 상태이면, task가 queue에 쌓이는데, 만약 task가 실행되는 것보다 도착하는 것이 빠르면 queue가 무한정 늘어남
+2. bounded queue
+더 안정적인 자원 관리 전략은 ArrayBlockingQueue/LinkedBlockingQueue/Priority-BlockingQueue와 같은 bounded queue를 사용하는 것. 자원 고갈 문제는 예방할 수 있지만 queue가 꽉 찼는데 새로운 task가 들어왔을 때는 어떻게 처리할 지를 정해줘야 함.(이 문제는 saturation policy를 이용) bounded work queue를 이용할 때는, queue size와 pool size를 함께 정해야 함. 예를 들어, 작은 pool과 큰 queue를 연결하면, throughput은 제한하는 대신 메모리 사용량, CPU 사용량, context switching 비용 등을 줄일 수 있음
+3. synchronous handoff
+매우 크거나 크기 제한이 없는 pool에서는, SynchronousQueue를 이용해 queuing을 생략하고 worker thread에게 바로 task를 전달할 수 있음. SynchronousQueue는 queue가 아니지만, thread 사이의 task 전달을 담당하는 mechanism. SynchronousQueue에 element를 넣기 위해서는 다른 thread가 task를 전달 받을 준비가 된 상태여야 함. 만약 기다리는 thread가 없고 현재 pool size가 maximum보다 작다면, Thread-Pool Executor은 새로운 thread를 생성하거나 saturation policy에 의해 task가 거부될 수 있음. 이렇게 direct handoff를 사용하는 것이 효율적인 이유는 task를 실행시킬 thread에게 바로 전달함으로써 task가 queue에 저장되고 이를 thread가 꺼내가는 과정을 건너뛸 수 있기 때문. SynchronousQueue는 pool size에 제한이 없거나 초과되는 task는 거절해도 될 때만 실용적인 방식. newCachedThreadPool factory가 SynchronousQueue를 사용함  
+
+#### task 순서
+LinkedBlockingQueue나 ArrayBlockingQueue는 FIFO queue이기 때문에 들어온 순서대로 task가 실행됨. task 실행 순서를 조절하기 위해서는 PriorityBlockingQueue를 사용
+
+### 5) Saturation Policies
+bounded work queue가 꽉 차면 saturation policy 작용
+
+### 6) Thread Factories
+thread pool이 thread를 생성해야 할 때는, thread factory 이용. default thread factory는 특별한 설정 없이 new, nondaemon thread를 생성함. thread factory를 특정하는 것은 pool thread의 설정을 사용자 정의할 수 있게 하는 것. ThreadFactory는 newThread라는 하나의 method를 가지고 이 method는 thread pool에서 새로운 thread를 생성해야 할 때마다 호출됨
+~~~java
+public interface ThreadFactory {
+    Thread newThread(Runnable r);
+} 
+~~~
+사용자 정의 thread factory를 사용하는 데는 여러 가지 이유가 있을 수 있음 pool thread의 UncaughtExceptionHandler를 특정하거나 Thread class의 instance를 초기화하는 등의 이유로 사용
+
+### 7) Extending ThreadPoolExecutor
+ThreadPoolExecutor는 extension을 위해 디자인 되어, subclass들이 beforeExecute, afterExecute, terminate 등을 override 할 수 있음
+* beforeExecute, afterExecute는 task를 실행하는 thread에서 호출되어 logging, timing, monitoring, statistics gathering 등에 사용할 수 있음
+* afterExecute은 thread에 의해 task가 완료되거나 Exception 발생 시에 호출됨
+* terminated는 thread pool이 모든 task를 완료하고 모든 worker thread가 shut down 되는 shutdown process를 완료하면 호출됨. Executor에 할당되었던 자원을 놓거나, statistics gathering을 마치는 등의 작업에 사용됨  
+
+아래의 예시는 Thread Pool에 통계 추가하는 프로그램. task의 runtime을 측정하기 위해 beforeExecute는 시작 시간을 기록해서 afterExecute가 접근할 수 있는 변수인 ThreadLocal에 저장. 
+~~~java
+public class TimingThreadPool extends ThreadPoolExecutor {
+	private final ThreadLocal<Long> startTime = new ThreadLocal<Long>();
+ 	private final Logger log = Logger.getLogger("TimingThreadPool");
+ 	private final AtomicLong numTasks = new AtomicLong();
+ 	private final AtomicLong totalTime = new AtomicLong();
+ 	protected void beforeExecute(Thread t, Runnable r) {
+ 		super.beforeExecute(t, r);
+ 		log.fine(String.format("Thread %s: start %s", t, r));
+ 		startTime.set(System.nanoTime());
+ 	}
+ 	protected void afterExecute(Runnable r, Throwable t) {
+ 		try {
+ 			long endTime = System.nanoTime();
+ 			long taskTime = endTime - startTime.get();
+ 			numTasks.incrementAndGet();
+ 			totalTime.addAndGet(taskTime);
+ 			log.fine(String.format("Thread %s: end %s, time=%dns", t, r, taskTime));
+ 		} finally {
+ 			super.afterExecute(r, t);
+ 		}
+ 	}
+ 	protected void terminated() {
+ 		try {
+ 			log.info(String.format("Terminated: avg time=%dns", totalTime.get() / numTasks.get()));
+ 		} finally {
+ 			super.terminated();
+ 		}
+ 	}
+}
+~~~
+
+# 19. how to kill a java thread
+### 1) using a flag
+여기서는 boolean 변수 대신 AtomicBoolean 변수 사용함으로써 서로 다른 thread가 변수를 설정하고 체크하면서 충돌하는 것을 예방. 그러나, while loop 안의 sleep()이 너무 길게 실행되거나 기다리고 있는 lock이 풀리지 않는다면 문제 발생
+~~~java
+public class ControlSubThread implements Runnable {
+ 
+    private Thread worker;
+    private final AtomicBoolean running = new AtomicBoolean(false);
+    private int interval;
+ 
+    public ControlSubThread(int sleepInterval) {
+        interval = sleepInterval;
+    }
+  
+    public void start() {
+        worker = new Thread(this);
+        worker.start();
+    }
+  
+    public void stop() {
+        running.set(false);
+    }
+ 
+    public void run() { 
+        running.set(true);
+        while (running.get()) {
+            try { 
+                Thread.sleep(interval); 
+            } catch (InterruptedException e){ 
+                Thread.currentThread().interrupt();
+                System.out.println(
+                  "Thread was interrupted, Failed to complete operation");
+            }
+            // do something here 
+         } 
+    } 
+}
+~~~
+### 2) interrupting a thread
+interrupt()에서 running flag를 false로 설정하고 worker thread로 하여금 interrupt()를 호출하도록 함. 만약 그 thread가 대기 중이었다면, sleep()에서 InterruptedException과 함께 빠져나감. thread가 다시 loop로 돌아가면 running이 false니까 실행 끝남
+~~~java
+public class ControlSubThread implements Runnable {
+ 
+    private Thread worker;
+    private AtomicBoolean running = new AtomicBoolean(false);
+    private int interval;
+ 
+    // ...
+ 
+    public void interrupt() {
+        running.set(false);
+        worker.interrupt();
+    }
+ 
+    boolean isRunning() {
+        return running.get();
+    }
+ 
+    boolean isStopped() {
+        return stopped.get();
+    }
+ 
+    public void run() {
+        running.set(true);
+        while (running.get()) {
+            try {
+                Thread.sleep(interval);
+            } catch (InterruptedException e){
+                Thread.currentThread().interrupt();
+                System.out.println(
+                  "Thread was interrupted, Failed to complete operation");
+            }
+            // do something
+        }
+    }
+}
+~~~
+
+
+# 20. Thread Pool 적용하기
+### 1) implicit couplings between tasks and execution policies
+Executor framework는 task 제출과 task 실행을 분리하는 역할. Executor framework가 실행 방법을 정하고 바꾸는 데 상당한 유연성을 제공하지만, 모든 tasks이 모든 실행 방법에 맞는 것은 아님. 다음은 특별한 실행 방법을 필요로 하는 task의 종류
+#### dependent tasks
+가장 잘 실행되는 task는 다른 task의 결과, 소요 시간 등의 영향을 받지 않는 독립적인 task들. thread pool에서 독립적인 task를 실행할 땐, pool size나 설정을 바꿔도 성능만 달라질 뿐 다른 것이 바뀌지는 않음. 반면, thread pool에서 서로 의존적인 task를 실행하면, liveness problem을 피하기 위해 실행 방법에 일정 제약 조건을 추가해줘야 함
+#### response-time-sensitive tasks
+오래 실행되어야 하는 task를 single-threaded executor에 보내거나 오래 실행되어야 하는 task 여러 개를 적은 수의 thread를 가진 thread pool에 보내면, 서비스의 반응성이 손상될 수 있음
+#### thread pool은 언제 가장 잘 동작하는가? 
+thread pool은 task들이 같고 독립적일 때 가장 잘 동작함. long-running tasks와 short-running tasks를 섞는 것은 pool에서의 막힘 현상을 일으킬 수 있고 다른 task에 의존적인 task를 보내는 경우에는 pool 크기에 제한이 없지 않은 이상, deadlock이 발생할 수 있음
+
+### 2) 문제 발생 예시
+#### Thread Starvation Deadlock
+어떤 task가 다른 task에 의존적이면, deadlock 발생 가능. 예를 들어 single-threaded executor에서 또 다른 task를 같은 executor에 보내고 그 결과를 기다리는 task는 반드시 deadlock 유발. 두 번째 task는 첫 번째 task가 완료되기를 기다리면서 work queue에 있는데 첫 번째 task는 두 번째 task의 결과를 기다리기 때문에 deadlock이 발생하는 것이고 이를 thread starvation deadlock이라고 함
+~~~java
+public class ThreadDeadLock {
+	ExecutorService exec = Executors.newSingleThreadExecutor();
+	
+	public class RenderPageTask implements Callable<String> {
+		public String call() throws Exception {
+			Future<String> header, footer;
+			header = exec.submit(new LoadFileTask("header.html"));
+			footer = exec.submit(new LoadFileTask("footer.html"));
+			String page = renderBody();
+			// will deadlock -- task waiting for result of subtask
+			return header.get() + page + footer.get();
+		}
+	}
+}
+~~~
+#### long-running tasks
+만약 task가 일정 시간 이상을 block하게 되면, deadlock이 발생하지 않더라도 반응성 면에서 문제가 있을 수 있음. thread pool이 long-running task에 막혀서, short task에 대해서도 오랜 시간이 걸릴 수 있게 됨  
+이러한 문제를 해결하기 위해서는 task에 대해 unbounded wait 대신 timed wait을 거는 것. 만약 일정 시간이 지나면, 해당 task를 버리거나 다음에 다시 실행하도록 queue에 다시 넣을 수 있음. 만약 thread pool에 blocked task가 많아지면, timed waiting을 이용하는 것이 좋음 
+
+### 2) Sizing Thread pools
+적절한 thread pool의 size를 정하는 것은 정확한 수식에 의해 가능한 것이 아니지만, 너무 크거나 너무 작은 값을 피할 수는 있음. 만약 thread pool이 너무 크면, 부족한 CPU와 메모리 자원을 두고 thread들이 경쟁하게 되고, 너무 작으면 processor 사용 측면에서 비효율적임 
+thread pool의 크기를 결정하기 전에 하드웨어, 소프트웨어 전반에 걸쳐 제약사항이 될만한 것들을 찾아봐야 함
+- 예를 들어, worker thread가 database에 의존한다면, thread pool은 database의 connection pool 크기가 최대치가 될 것
+- 만약 worker thread가 동시에 적은 요청만 처리할 수 있는 external service를 호출한다면 thread pool은 그 service의 처리율의 제약을 받을 것  
+고려해야 할 가장 중요한 자원 중 하나는 CPU
+~~~java
+int numOfCores = Runtime.getRuntime().availableProcessors();
+~~~
+추가적으로 memory, file handles, socket handles 등을 고려해야 함
+#### task 종류에 따른 방법 차이
+* compute-intensive task
+cpu가 N개인 system은 N+1 개의 thread로 이뤄진 thread pool을 사용할 때 최적의 효율을 보임. compute-intensive thread들도 때때로 page fault가 발생하거나 어떤 이유로 인해 멈출 수 있기 때문에 하나를 추가로 두는 것
+* task that includes I/O or other blocking operations
+모든 thread가 항상 실행 가능한 것이 아니기 때문에 더 큰 pool을 필요로 함
+
+### 3) Just give me the formula!
+Java Concurrency in Practice라는 책에서는 다음과 같은 식을 추천함
+~~~
+Number of threads = Number of Available Cores * (1 + Wait time / Service time)
+~~~
+- waiting time : IO 관련 task를 완료하는 데 걸린 시간(e.g. HTTP 응답을 기다리는 데 걸리는 시간). IO 관련 task 뿐만 아니라 monitor lock을 얻기 위해 기다리거나 thread가 WAITING/TIMED_WAITING state에 있는 시간
+- service time : 작업 수행하는 데 걸리는 시간(e.g. HTTP 응답을 처리하는 데 걸리는 시간)  
+waiting time / service time을 주로 blocking efficient라고 함
+#### 예시
+computation-intensive task는 0에 가까운 blocking coefficient를 갖기 때문에 식에 따르면 thread는 사용가능한 core수만큼만 만들면 됨. 예를 들어, 어떤 worker thread가 응답을 JSON으로 직렬화하는 등의 작업을 하는 microservice를 호출한다고 함. 이때 response time은 50ms, processing time은 5ms일 때, dual-core CPU에서 작동하는 application은 다음과 같은 식에 따르면 됨
+~~~
+2 * (1 + 50 / 5) = 22 // optimal thread pool size
+~~~
+그러나 이러한 예제는 너무 간소화된 것. HTTP connection pool 말고도 JDBC connection등 다른 것을 이용할 수도 있음. 즉, task가 여러 가지라면, 여러 thread pool을 이용해 각각의 작업에 따라 thread 수를 조절하는 것이 좋음
+
+### 4) Little's law
+위의 식을 통해 thread pool size의 적절한 크기를 확인했는데, 그러한 parallel worker의 수와 latency/throughput 사이의 관계는 어떻게 될까?
+~~~
+L = λ * W
+
+L - the number of requests processed simultaneously
+λ – long-term average arrival rate (RPS)
+W – the average time to handle the request (latency)
+~~~
+이 식을 통해 미리 지정된 throughput/latency를 처리하기 위해 얼마나 많은 parallel worker가 필요한지 확인할 수 있음. 앞서 들었던 예시에 적용해 보면 다음과 같음
+~~~
+22 / 0.055 = 400 // the number of requests per second our service can handle with a stable response time
+~~~
