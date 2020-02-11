@@ -168,12 +168,48 @@ two buffers are equal if:
 1. The first element which is equal to the corresponding element in the other buffer, is smaller than that in the other buffer.
 2. All elements are equal, but the first buffer runs out of elements before the second buffer does (it has fewer elements)  
 
+#### duplicate()
+buffer의 복사본을 생성할 때 사용하는 method. 데이터와 기본 속성들을 모두 복사한 새로운 buffer를 생성하는 것은 아니고 단지 원본 buffer와 같은 메모리 공간을 참조하는 buffer를 생성하는 것. 즉, 각자의 기본 속성(position, limit 등)을 갖지만 buffer에 저장된 데이터는 같은 메모리 공간을 참조하고 있기 때문에 어느 한 쪽에서 data를 수정하면 원본과 복사본 buffer 모두에 반영됨
+
+#### slice()
+duplicate()로 생성된 buffer가 원본과 동일한 크기를 갖는 복사본을 생성하는 것인데 반해, slice()는 buffer의 일부분만을 복사하는 method. 원본 buffer의 position에서 limit까지만을 떼어내어 생성. duplicate()과 달리 각각의 기본 속성이 초기화됨. 같은 메모리 공간을 참조하기 때문에 어느 한 쪽에서 data를 수정하면 원본과 복사본 buffer 모두에 반영됨
+~~~java
+private ByteBuffer getBuffer(ArrayList queue, boolean wait){
+	synchronized(queue) {
+		if(queue.isEmpty()) {
+			if(wait) {
+				try {
+					queue.wait();
+				} catch (InterruptedException e) {
+					return null;
+				}
+			} else {
+				return null
+			}
+		}
+		return (ByteBuffer) queue.remove(0);
+	}
+}
+
+private void putBuffer(ByteBuffer buffer, ArrayList queue) {
+	buffer.clear();
+	synchronized(queue) {
+		queue.add(buffer);
+		queue.notify();
+	}
+}
+~~~
 
 
 # 4. NIO의 Channel class
 ### 1) 개념
 NIO의 Channel은 buffer에 있는 내용을 다른 어디론가 보내거나 다른 어딘가에 있는 내용을 buffer로 읽어들이기 위해 사용. 예를 들어, 네트워크 프로그래밍을 할 때, socket을 통해 들어온 내뇽을 ByteBuffer에 저장하거나 ByteBuffer로 packet 작성 후 socket을 통해 내보낼 때 Channel 사용. 이러한 channel을 ServerSocketChannel이나 Socket Channel이라고 함. 그런데 ServerSocketChannel이나 Socket Channel은 selector를 이용해 non-blocking 입출력을 할 수 있지만, FileChannel은 blocking만 가능한데 이는 OS나 시스템 중에서 file 입출력 시 non-blocking을 지원하지 않는 것이 있기 때문
-### 2) FileChannel
+### 2) Channel vs Stream
+channel이 data를 전달하는 것은 Stream과 상당히 유사하지만 channel은 stream의 확장이나 발전된 형태는 아님. channel은 일종의 gateway에 해당하는데, 기존의 file이나 socket 등에서 활용하던 stream이 native IO 서비스를 이용할 수 있도록 도와주는 method를 제공
+* channel은 data를 보내거나 받기 위한 target으로 ByteBuffer를 사용함. channel의 한쪽에서 ByteBuffer를 channel로 보내면 channel은 ByteBuffer에 저장된 data(byte)를 반대편으로 흘려 보냄. 반대편에서는 channel을 통해 전송된 data를 ByteBuffer로 읽어들이는 것. 운영체제의 기본적인 data 형식이 byte이고 java에서 사용하는 기본 data 형식인 'byte'와 시스템에서 사용하는 'Byte'는 그 저장 위치 및 형태가 다르기 때문에 간접적으로 ByteBuffer를 사용함으로써 여러 가지 native 서비스를 이용하도록 하기 위함임.
+* channel을 통해 data를 주고 받으면, 운영체제 수준의 native IO 서비스들을 직간접적으로 이용할 수 있음. 따라서 기본적으로 channel을 통한 IO 통신은 기존의 stream보다 좀더 효율적이고 기존에는 지원되지 않던 memory map file, file locking 같은 기능도 이용할 수 있게 됨. 이러한 기능들을 이용할 수 있게 된 중요한 배경 중의 하나는 ByteBuffer가 kernel 영역의 메모리 공간을 사용하기 때문
+* channel은 stream과 달리 단방향 뿐만 아니라 양방향 통신도 가능
+### 3) FileChannel
 FileChannel은 file에 있는 내용을 ByteBuffer로 불러오거나 ByteBuffer에 있는 내용을 file에 쓰는 역할. Channel은 직접 instance로 만들 수 없기 때문에 직접 생성자를 이용해 instance를 만드는 것이 아니라 OutputStream/InputStream에서 getChannel()을 이용해 만들어야 함
 #### FileChannel 생성
 ~~~java
@@ -203,7 +239,18 @@ cout.write(buf); // buf의 내용을 channel에 저장!
 ~~~ 
 ![bytebuffer to file](https://user-images.githubusercontent.com/41356074/72683046-4409c900-3b17-11ea-9815-9dbaeb66a142.png)  
 
-### 3) ByteBuffer와 Channel 을 이용한 File 읽고 쓰기
+#### filechannel 객체는 thread에 안전함
+같은 filechannel instance에 대해 여러 thread들이 동시에 method를 호출해도 동기화 문제가 발생하지 않음. 이는 같은 process, 즉 같은 JVM 내에서만 해당되는 것. filechannel에서 여러 thread가 접근할 때 주의해야 하는 부분은 file size와 channel의 position. 따라서 filechannel은 여러 thread가 접근했을 때, 만약 어떤 한 thread가 file size 또는 filechannel의 position을 변경하는 부분을 수행하는 method를 호출하면 다른 thread들은 그 thread가 해당 작업을 마무리할 때까지 기다렸다가 수행하도록 되어 있음. 따라서 여러 thread들의 동시 접근에 대해 순차적이고 안전한 동작이 가능하도록 보장됨
+
+#### filechannel은 항상 blocking mode이며 non-blocking mode로 설정할 수 없음
+현대의 운영체제들은 세련되고 강력한 caching과 prefetch 알고리즘으로 disk의 IO를 빠르게 처리함. 그런데 non-blocking mode를 이용할 경우, 근본적인 처리 루틴이 달라 이런 운영체제의 효율적인 기능을 이용하는 데 제한을 받게 됨. 따라서 filechannel은 blocking mode를 사용하는 것. 그래서 최선의 방법은 asynchronous file IO. 비동기식 IO에서는 process가 운영체제에게 하나 또는 그 이상의 IO 요청을 함. 그 후 프로세스는 blocking mode와 다르게 그 결과를 기다리지 않고 다른 일을 하고 운영체제는 해당 IO가 완료되면 프로세스에게 그 IO 요청에 대한 처리 결과를 알려주는 방식
+
+#### file locking
+중요한 점
+* file locking은 channel이 아닌 file을 대상으로 하는 것
+* file locking은 동일한 JVM 내부의 여러 thread가 아닌, 외부 process 사이에서 file의 접근을 제어하기 위한 것
+
+### 4) ByteBuffer와 Channel 을 이용한 File 읽고 쓰기
 아래의 예시는 sample.txt에 있는 내용 중 10번째 byte부터 10개의 byte를 읽어 ByteBuffer에 저장한 후 그 10개의 byte를 file의 40번째 byte 위치부터 출력하는 프로그램
 ~~~java
 RandomAccessFile raf = new RandomAccessFile("sample.txt", "rw");
@@ -224,7 +271,7 @@ raf.close();
 ~~~
 flip()은 ByteBuffer에 저장한 후 그 데이터를 읽기 위해서는 반드시 필요한 함수로, limit을 현재 position으로 설정하고 position을 0으로 설정하는 함수. flip()을 쓰지 않으면 position이 쓰기를 마친 지점을 그대로 가리키기 때문에 ByteBuffer에서 read를 수행하면 방금 write한 것이 읽히는 것이 아니라 쓰기를 마친 지점의 다음 index부터 읽힘
 
-### 4) Channel Implementations
+### 5) Channel Implementations
 * FileChannel : read data from files / write data to files
 * DatagramChannel : read and write data over the network via UDP
 * SocketChannel : read and write data over the network via TCP
