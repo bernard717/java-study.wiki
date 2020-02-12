@@ -2122,3 +2122,29 @@ W – the average time to handle the request (latency)
 ~~~
 22 / 0.055 = 400 // the number of requests per second our service can handle with a stable response time
 ~~~
+
+# 21. Thread와 비용
+### 1) context switching
+다른 thread 없이 main thread 하나만 스케줄링한다고 하면, main thread는 항상 실행될 것이다. 반대로 CPU 개수보다 실행 중인 thread의 개수가 많다고 하면, 운영체제가 특정 thread의 실행 스케줄을 선점하고 다른 thread가 실행될 수 있도록 스케줄을 잡는다. 이처럼 하나의 thread가 실행되다가 다른 thread가 실행되는 순간 context switching이 일어난다. context switching이 일어나는 상세한 구조를 보면, 먼저 현재 실행 중인 thread의 실행 상태를 보관해두고, 다음 번에 실행되기로 스케줄된 다른 thread의 실행 상태를 다시 읽어들인다.  
+thread 스케줄링을 하려면 운영체제와 JVM 내부의 공용 자료 구조를 다뤄야 한다는 문제가 있다. 운영체제와 JVM 역시 프로그램 thread가 사용하는 것과 같은 CPU를 함께 사용하고 있다. 따라서 운영체제나 JVM이 CPU를 많이 사용하면 할수록 실제 프로그램 thread가 사용할 수 있는 CPU의 양이 줄어든다. 물론 context switching에 운영체제와 JVM이 사용하는 CPU 부분만 관련된 건 아니다. context가 변경되면서 다른 thread를 실행하려면 해당 thread가 사용하던 data가 processor의 cache memory에 들어 있지 않을 확률도 높다. 그러면 cache에서 찾지 못한 내용을 다른 저장소에서 찾아와야 하기 때문에 원래 예정된 것보다 느리게 실행되는 셈이다. 이런 경우에 대비하고자 대부분의 thread 스케줄러는 실행 대기 중인 thread가 밀려있다고 해도, 현재 실행 중인 thread에게 최소한의 실행 시간을 보장해주는 정책을 취하고 있다. 그러면 context switching에 들어가는 시간과 비용을 나누는 효과를 볼 수 있고, 그 결과 interrupt 받지 않고 실행할 수 있는 최소한의 시간을 보장받기 때문에 전체적인 성능이 향상되는 효과를 볼 수 있다.  
+thread가 실행하다가 lock를 확보하기 위해 대기하기 시작하면, 일반적으로 JVM은 해당 thread를 일시적으로 정지시키고 다른 thread가 실행되도록 한다. 특정 thread가 빈번하게 대기 상태에 들어간다고 하면 thread 별로 할당된 최소 실행 시간조차 사용하지 못한 경우도 있다. 대기 상태에 들어가는 연산을 많이 사용하는 프로그램(blocking IO를 사용하거나 lock 대기 시간이 길거나)은 CPU를 주로 활용하는 프로그램보다 context switching 횟수가 훨씬 많아지고, 따라서 스케줄링 부하가 늘어나면서 전체적인 처리량이 줄어든다.  
+unix 시스템의 vmstat, mpstat 명령이나 윈도우 시스템의 perfmon 유틸리티를 사용하면 context switching이 일어난 횟수를 확인할 수 있으며, kernel 수준에서 얼마만큼의 시간을 소모했는지 알아볼 수 있다. kernel 활용도가 10% 넘는 높은 값을 갖고 있다면 스케줄링에 부하가 걸린다는 의미이며, 아마도 application 내부에서 IO 작업이나 lock 관련 동기화 부분 때문에 대기 상태에 들어가는 부분이 원인일 가능성이 높다. 
+
+### 2) ConcurrentHashMap
+ConcurrentHashMap의 구현 내용을 살펴보면 가장 많이 사용하는 기능이 현재 map 내부에 갖고 있는 값을 찾아내 가져가는 연산이라고 가정하고 있으며, 따라서 ConcurrentHashMap은 여러 개의 thread에서 get method를 연달아 호출하는 경우에 가장 빠른 속도를 낸다.  
+동기화된 HashMap class가 속도가 떨어지는 가장 큰 이유는 물론 map 전체가 하나의 lock으로 동기화되어 있다는 점이고, 따라서 한 번에 단 하나의 thread만이 map을 사용할 수 있다. 또한 ConcurrentHashMap은 대부분의 읽기 연산에는 lock을 걸지 않고 있으며 쓰기 연산과 일부 읽기 연산에는 lock striping을 활용하고 있다. 이런 기법에 힘입어 대두분의 경우 대기 상태에 들어가지 않고도 다수의 thread가 동시에 ConcurrentHashMap의 기능을 사용할 수 있다. 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
