@@ -332,5 +332,176 @@ INFO: msg: 1.2
 ~~~
 
 ### 3) Log Levels of Loggers in the Hierarchy
+각 Logger에 대해 logging 할 메시지의 log level을 설정할 수 있다. 만약 Logger가 특정 log level set을 가지면, 그 level보다 낮은 메시지는 무시된다. 그리고 그 log level보다 낮은 메시지는 Logger 계층의 상위 Logger로 전달되지도 않는다. Filter는 낮은 log level의 메시지를 상위 Logger로 전달한다는 점에서 다르다. 
+#### 계층 가운데의 Logger가 최소 log level을 Warning set으로 설정된 상황
+~~~java
+Logger logger      = Logger.getLogger("");
+Logger logger1     = Logger.getLogger("1");
+Logger logger1_2   = Logger.getLogger("1.2");
+
+logger1  .setLevel(Level.WARNING);
+
+logger     .info("msg:");
+logger1    .info("msg: 1");
+logger1_2  .info("msg: 1.2");
+~~~
+#### 결과
+log level INFO가 WARNING보다 덜 중요한 level이기 때문에 가운데 logger로 전달되는 메시지는 모두 무시되고 상위 계층으로 전달되지도 않는다.  
+또한 맨 아래 Logger 또한 메시지를 무시하고 상위 Logger로 전달하지도 않는데, 이는 child Logger가 log level set을 설정하지 않을 경우, parent Logger의 log level set을 상속하기 때문이다. 
+~~~
+14-01-2012 13:25:32 java.util.logging.LogManager$RootLogger log
+INFO: msg:
+~~~
+![how log levels work in the Logger hierarchy](https://user-images.githubusercontent.com/41356074/74791569-25594680-52fe-11ea-8810-5f0a959cde30.jpg)  
+
+#### bottom Logger의 INFO 메시지는 logging 할 수 있게 하려면?
+~~~java
+Logger logger      = Logger.getLogger("");
+Logger logger1     = Logger.getLogger("1");
+Logger logger1_2   = Logger.getLogger("1.2");
+
+logger1  .setLevel(Level.WARNING);
+logger1_2.setLevel(Level.INFO);
+
+logger     .info("msg:");
+logger1    .info("msg: 1");
+logger1_2  .info("msg: 1.2");
+~~~
+#### 결과
+bottom Logger에서는 INFO 메시지가 logging 되지만, 여전히 상위 Logger로 전달되지는 않는다. middle Logger가 WARNING log level set을 가지고 있기 때문에 해당 메시지들은 모두 무시하기 때문이다. 
+~~~
+14-01-2012 13:30:27 java.util.logging.LogManager$RootLogger log
+INFO: msg:
+14-01-2012 13:30:27 logging.LoggingExamples main
+INFO: msg: 1.2
+~~~
+
+# 5. Java Logging: Log Levels
+### 1) built-in log levels
+* SEVERE
+* WARNING
+* INFO
+* CONFIG
+* FINE
+* FINER
+* FINEST  
+
+### 2) 사용법
+java.util.logging.Level class에 위에 있는 log level들을 상수로 갖고 있으므로 이를 이용하면 된다. 
+~~~java
+logger.log(Level.SEVERE, "A severe message!");
+~~~
+
+### 3) Filtering Messages
+위에서 살펴본 것처럼 Logger의 log level을 설정함으로써 그보다 낮은 log level을 가진 메시지를 logging 하지도, 상위 계층으로 전달하지도 않게 할 수 있다. 
+~~~java
+logger.setLevel(Level.WARNING);
+~~~
+
+# 6. Java Logging: Formatters
+### 1) 개념
+Java Logging API의 Handler는 LogRecord를 외부 시스템에 write하기 전에 format을 맞추기 위해 java.util.logging.Formatter을 사용한다. Java에는 Formatter의 subclass 두 개가 있는데 이는 SimpleFormatter, XMLFormatter이다.  
+java.util.logging.Formatter class를 상속함으로써 자신만의 Formatter class를 다음과 같이 만들 수 있다. 
+~~~java
+public class MyFormatter extends Formatter {
+
+    @Override
+    public String format(LogRecord record) {
+        return record.getLevel() + ":" + record.getMessage();
+    }
+}
+~~~
+subclass는 반드시 abstract format() method를 overriding 해야 한다. format() method로 반환한 String은 Handler에 의해 외부 시스템으로 전달된다. 
+
+# 7. Java Logging: Filters
+### 1) logger에 filter 설정하는 방법
+~~~java
+Filter filter = new MyFilter();
+
+logger1.setFilter(filter);
+~~~
+### 2) filter interface
+isLoggable() method가 false를 반환하면, 해당 LogRecord는 logging 되지 않고 true를 반환하면 LogRecord가 주어진 Logger의 Handler에게 전달된다. 
+~~~java
+public interface Filter {
+    public boolean isLoggable(LogRecord record);
+}
+~~~
+### 3) customizing filter
+아래의 예시에서는 항상 false를 반환하기 때문에 모든 메시지를 거절한다. isLoggable() method를 수정함으로써 filter를 customizing 할 수 있다. 
+~~~java
+public class MyFilter implements Filter {
+    public boolean isLoggable(LogRecord record) {
+        return false;
+    }
+}
+~~~
+
+# 8. Java Logging: Handlers
+### 1) 개념
+Handler는 외부 시스템으로 실질적으로 logging을 담당하는 구성 요소이다. 하나의 Logger에 여러 Handler를 설정할 수 있다. 메시지가 Logger를 통해 logging되면, Filter에 의해 거절되거나 Logger의 최소 log level에 미치지 못하지 않는 한, 메시지는 최종적으로 Handler에게 전달된다. 다음은 Logger에 Handler를 붙이는 방법이다.
+~~~java
+logger.addHandler(new ConsoleHandler());
+~~~
+
+### 2) Handlers and Formatters
+다음은 Handler에 Formatter를 설정하거나 Handler의 Formatter를 얻는 방법
+~~~java
+ConsoleHandler handler = new ConsoleHandler();
+
+handler.setFormatter(new SimpleFormatter());
+
+Formatter formatter = handler.getFormatter();
+~~~
+
+### 3) Built-in Handlers
+#### ConsoleHandler
+ConsoleHandler는 모든 메시지는 System.err로 logging 한다. ConsoleHandler는 System.err로 write하기 전에 메시지를 formatting 하는 데 기본적으로 SimpleFormatter를 사용한다. 
+~~~java
+ConsoleHandler handler = new ConsoleHandler();
+~~~
+#### FileHandler
+
+#### StreamHandler
+
+#### SocketHandler
+
+#### MemoryHandler
+
+# 9. Java Logging: LogRecord
+### 1) 개념
+LogRecord class는 Logger로 logging된 메시지를 감싸는 역할을 한다. Logger에 직접적으로 LogRecord를 logging 할 수도 있고, LogRecord에 logging 된 것을 Logger가 감싸도록 할 수도 있다.  
+LogRecord가 Logger에 전달되거나 Logger 내부에서 LogRecord를 만들면, Filter, Handler를 거쳐 상위 Logger로도 전달된다. 
+### 2) LogRecord의 getter methods
+아래의 getter method들은 Filter 등에서 LogRecord가 logging 되어야 하는지 아닌 지를 결정하는 데 사용한다. 
+~~~java
+getLevel()              // log level of the message
+getLoggerName()         // LogRecord를 logging한 Logger의 이름
+getMessage()            // logging된 메시지
+getMillis()             // LogRecord가 기록된 시간(ms) 반환
+getParameters()         // 메시지에 삽입된 parameter 반환
+getResourceBundle()
+getResourceBundleName()
+getSequenceNumber()
+getSourceClassName()
+getSourceMethodName()
+getThreadID()
+getThrown()
+~~~
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
