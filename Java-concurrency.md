@@ -1870,7 +1870,7 @@ ThreadPoolExecutor는 ExecutorService interface의 implementation으로, 주어�
 * keepalive time
   * keep-alive time보다 오래 idle 상태인 thread는 제거될 thread 후보가 되고 현재 pool size가 core size보다 크면 종료됨
 
-![ThreadPoolExecutor](https://media.oss.navercorp.com/user/16758/files/bcdfec80-37c8-11ea-9d30-e6bf741dc562)
+![threadpoolexecutor](https://user-images.githubusercontent.com/41356074/93659643-7262ee00-fa82-11ea-8335-1fb6b79c2e5c.jpg)
 
 ### 2) Creating a ThreadPoolExecutor
 다음과 같이 생성할 수 있지만, 모든 매개변수를 정해야 하는 것이 아니면 매개변수들 중 일부만 설정해서 생성할 수 있음
