@@ -57,6 +57,154 @@ JVM은 client용과 server용이 약간 다르다. Server VM과 Client VM이 비
 
 JVM이 virtual이라고 불리는 이유는 기반 OS나 하드웨어 구조에 종속되지 않는 machine interface를 제공하기 때문이다. 이러한 하드웨어/운영체제에 대한 독립성이 Java program이 가진 WORA의 주춧돌이다.
 
-### 2-1) JVM Architecture
+### 2.1 JVM Architecture
 ![JVM Architecture](https://user-images.githubusercontent.com/41356074/95671250-87d5be80-0bcf-11eb-85ba-e4c4a23b7dc7.jpg)
 
+#### 2.1.1 Class Loader
+class loader는 class file들을 load하는 데 사용되는 subsystem이다. 이는 다음의 세 가지 주요 기능을 수행한다.
+1. Loading
+   * class를 load하기 위해 JVM은 세 종류의 class loader를 가진다. Bootstrap, extension, application class loader.
+   * class file을 load할 때, JVM은 임의의 XYZ class의 종속성을 찾아낸다.
+   * 먼저 bootstrap class loader는 class를 찾으려고 한다. JRE lib 폴더에 있는 rt.jar file을 스캔한다.
+   * 만약 class가 없으면, extension class loader가 jre/lib/ext 폴더에서 class file을 찾는다.
+   * 거기에도 없으면, application class loader가 모든 jar file과 환경 변수 CLASSPATH에 있는 모든 class를 검색한다.
+   * 이러한 과정을 통해 class를 찾으면 class loader에 의해 class가 load되고, 찾지 못하면 ClassNotFoundException이 발생한다.
+2. Linking
+   * class가 load되고 나면, linking을 수행한다. 생성된 bytecode를 bytecode verifier가 적절한지 아닌지 확인해서 잘못되었으면 에러를 발생시킨다. 또한, 여기에서 class의 static 변수, 메소드에 메모리를 할당해준다.
+3. Initialization
+   * class loading의 마지막 단계로, 모든 static 변수에 원래 값이 할당되고, static block들이 실행된다.
+
+#### 2.1.2 JVM Memory Areas
+* Method area: metadate 같은 class 구조, constant runtime pool, method 코드 저장
+* Heap: 어플리케이션 실행 동안 생성되는 모든 object 저장
+* Stacks: 지역 변수, 중간 결과 값 저장. 이러한 모든 변수는 그 변수를 만드는 thread에 대한 지역 변수이다. 각각의 thread가 생성되는 순간에 JVM stack을 갖기 때문에 이러한 모든 지역 변수들은 thread-local 변수라고 한다.
+* PC register: 지금 실행되고 있는 문장의 물리적 메모리 주소를 저장한다. Java에서는, 각 thread가 개별적인 PC register를 가진다.
+* Java는 native code를 지원하고 사용하기도 한다. 많은 low level 언어는 C나 C++로 작성되어 있고, Native Method stack은 이러한 native code의 instruction을 가지고 있다.
+
+### 2.2 JVM Execution Engine
+JVM에 할당된 모든 코드는 execution engine에 의해 실행된다. execution engine이 byte code를 읽고 하나하나 실행한다. 이는 두 개의 내장 interpreter와 JIT compiler를 가지고 bytecode를 machine code로 변환해 실행한다. JVM에서, interpreter와 compiler 모두 native code를 만들어낸다. 이 둘의 다른 점은, native code를 생성하는 방법, 최적화 정도, 최적화에 드는 비용이다.
+
+![Platform Specific Interpreters](https://user-images.githubusercontent.com/41356074/95745730-8dff9400-0cd0-11eb-9130-17e558055d8b.jpg)
+
+#### 2.2.1 Interpreter
+JVM interpreter는 미리 정의된 (JVM 명령어 to machine 명령어) mapping을 통해 각각의 bytecode 명령어를 알맞은 native 명령어로 변환한다. 이건 그냥 bytecode를 그대로 실행하는 것으로, 최적화를 수행하지 않는다.
+
+#### 2.2.2 JIT Compiler
+성능을 개선하기 위해, JIT compiler는 runtime에 JVM과 상호작용하고 적절한 bytecode를 native machine code로 컴파일한다. 일반적으로, JIT compiler는 (한 번에 한 줄을 가져가는 interpreter와는 다르게) 코드 블록을 가져가서 코드를 최적화하고 최적화된 machine code로 변환한다.
+
+JIT compiler는 default로 사용 가능하다. 전체 Java 프로그램이 interpret 될 예정인 경우 JIT compiler가 동작하지 않게 할 수 있다. 그러나 JIT compiler가 동작하지 않도록 하는 것은 JIT 컴파일 문제가 발생했을 때 진단하는 경우를 제외하고는 추천할만한 방법이 아니다.
+
+## 3) What is JRE?
+JRE(Java Runtime Environment)는 library(jars), JVM과 Java로 작성된 어플리케이션을 실행하기 위한 다른 요소들을 묶은 software package이다. JVM은 JRE의 일부이다.
+
+## 4) What is JDK?
+JDK는 JRE의 상위 집합으로, JDK는 JRE가 가진 모든 것에 개발, 디버깅, 모니터링을 위한 tool까지 포함한 것이다. 즉, JDK는 Java 어플리케이션을 개발할 때 필요한 것이다.  
+
+
+# 3. Data types in Java
+## 1) Primitive Data Types
+primitive data type은 메모리에 값을 직접 저장한다. Primitive data type은 object가 아니고 object에 대한 참조도 아니다. primitive에 저장된 값들을 literal이라고 하는데, literal은 고정된 값을 표현하는 소스 코드를 말한다. literal은 추가로 계산할 필요 없이 코드에 직접적으로 그 값이 나타난다.
+
+## 2) Non-primitive Data Types
+non-primitive/reference data type은 메모리에 object에 대한 참조를 저장한다. 변수에 저장된 참조를 이용해서 참조된 object의 field와 method에 접근할 수 있다. 
+~~~java
+String str = new String("Hi!!");
+~~~
+위의 코드가 실행되면, 먼저 메모리 블록이 할당되어 변수의 이름인 str이 해당 메모리 위치와 연관된다. 이 과정은 primitive data type 변수를 선언했을 때와 같다.
+
+두 번째 부분에서 새로운 String object를 메모리에 생성하고 str 변수에는 String object의 참조 값(주소)을 저장한다.
+
+### Multiple references can refer to same object
+하나의 참조 변수에 저장된 object의 참조 값을 다른 참조 변수에도 할당할 수 있다. 이러한 경우, 두 참조 변수가 메모리 내의 같은 object를 참조하게 된다.
+~~~java
+// Declares String reference variable str1 and str2
+String str1;
+String str2;
+  
+// Assigns the reference of a String object "Hello" to str1
+str1 = new String( "Hello World !!" );
+  
+// Assigns the reference stored in str1 to str2
+str2 = str1;
+ 
+System.out.println( str1 );         //Hello World !!
+System.out.println( str2 );         //Hello World !!
+~~~
+
+# 4. Java Variables
+## 1) Types of Variables in Java
+### Instance variables
+
+class 안에서 선언된 변수 중 static 키워드가 붙지 않은 것. non-static field는 instance variable이라고도 불리는데, 이는 그 값이 class의 각 instance마다 다르기 때문이다. 
+~~~java
+public class VariableExample
+{
+    int counter = 20;         //1 - Instance variable
+}
+~~~
+### Static variables
+
+class 안에서 선언된 변수 중 static 키워드가 붙은 것. class variable이라고도 한다. 이 변수에 대해서는 하나의 복사본만 존재한다는 것을 의미하기 때문에 이 class에 대한 instance가 아무리 많아도 다 같은 값을 가진다.
+~~~java
+public class VariableExample
+{
+    static float PI = 3.14f;    //2 - Class variable
+}
+~~~
+### Local variables
+메소드 내부에서 메소드가 실행되는 동안만 쓰이는 변수들이다. 지역 변수는 메소드 내부에서만 보이기 때문에 메소드 밖에서는 해당 변수에 접근할 수 없다.
+~~~java
+public class VariableExample
+{
+    public static void main( String[] args ) {
+ 
+        int age = 30;     //3 - Local variable (inside method body)
+    }
+}
+~~~
+### Method arguments
+메소드가 호출될 때 메소드에 전달되는 변수로, argument 또한 메소드 내부에서만 접근 가능하다. 위의 지역 변수와 다른 점은 메소드가 호출될 때 그 변수에 대한 값이 할당된다.
+~~~java
+public class VariableExample
+{
+    public static void main( String[] args ) {
+ 
+        print( 40 );
+    }
+ 
+    public static void print ( int param ) {      //4 - Method Argument
+ 
+        System.out.println ( param );
+    }
+}
+~~~
+
+## 2) Difference between Instance variables and Class Variables
+* instance variable(non-static fields)는 class의 모든 instance가 다른 값을 가진다.
+* class variable(static fields)는 하나의 값만 가지기 때문에 모든 instance가 같은 값을 가진다.
+* instance variable에 접근하기 위해서는 반드시 class의 새로운 instance를 만들어야 한다.
+* class variable은 class 참조를 통해 접근 가능하기 때문에 새로운 instance를 만들 필요가 없다.
+~~~java
+public class Data 
+{
+    int counter = 20;
+ 
+    static float PI = 3.14f;
+}
+
+public class Main 
+{
+    public static void main(String[] args) 
+    {
+        Data dataInstance = new Data();
+         
+        //Need new instance
+ 
+        System.out.println( dataInstance.counter );    //20
+         
+        //Can access using class reference
+ 
+        System.out.println( Data.PI );                 //3.14 
+    }
+}
+~~~
