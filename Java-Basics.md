@@ -208,3 +208,100 @@ public class Main
     }
 }
 ~~~
+
+# 5. Java Wrapper Classes - Autoboxing and Unboxing Example
+## 1) Java Wrapper Classes
+Java에는 8개의 primitive data type이 있다. Java는 type wrapper를 제공하는데, 이는 primitive type을 object로 캡슐화하는 class이다. 
+* wrapper class는 primitive data type을 감싸서 이를 object로 보이게 만든다. 
+* wrapper class는 object를 다시 primitive data type으로 되돌리는 함수도 가진다.
+* 각각의 primitive type은 그에 맞는 wrapper class를 가진다.
+
+| primitive type | wrapper class |
+|:----------------:|:---------------:|
+|double|Double|
+|float|Float|
+|long|Long|
+|int|Integer|
+|short|Short|
+|byte|Byte|
+|char|Character|
+|boolean|Boolean|
+
+## 2) When to use Wrapper Classes
+Java Wrapper class는 다음 시나리오에서 쓰인다
+* 두 메소드가 하나의 primitive type의 같은 instance를 참조하고 싶을 때, 메소드의 인자로 wrapper class를 전달하면 됨
+* Java Generic은 object만 취급하기 때문에 primitive type은 사용할 수 없다.
+* Java Collection은 object만 취급
+* data type에서 null을 참조하려는 경우, object 필요함. Primitive type에는 null을 값으로 넣을 수 없다.
+
+## 3) Conversions
+### 3.1 Converting Primitive type to Wrapper Class
+다음 두 가지 방법이 있음
+1. Using constructors
+2. Using static factory methods
+~~~java
+// 1. using constructor
+Integer object = new Integer(10);
+ 
+// 2. using static factory method
+Integer anotherObject = Integer.valueOf(10);
+~~~
+
+### 3.2 Converting Wrapper Class to Primitive Type
+알맞은 instance 메소드를 사용하면 됨
+~~~java
+Integer object = new Integer(10);
+ 
+int val = object.intValue();    //wrapper to primitive
+~~~
+
+## 4) Autoboxing and Unboxing
+### 4.1 Autoboxing
+Autoboxing은 primitive type을 그에 맞는 wrapper class로 자동적으로 바꾸는 것을 말한다. wrapper class type을 이용하는 인자나 참조에 primitive type을 바로 전달하거나 할당할 수 있다.
+~~~java
+Character ch = 'a';     //char to Character
+ 
+List<Integer> integerList = new ArrayList<>();
+ 
+for (int i = 1; i < 10; i++) 
+{
+    integerList.add(i);     //int to Integer
+}
+~~~
+위의 코드에서 integerList는 int의 list가 아니라 Integer의 리스트인데, int 값을 바로 할당함. 이는 compiler가 자동적으로 Integer object를 만들기 때문이다. 따라서 runtime에서는 실제로 다음과 같이 동작한다.
+~~~java
+List<Integer> integerList = new ArrayList<>();
+ 
+for (int i = 1; i < 10; i++) 
+{
+    integerList.add(Integer.valueOf(i));        //autoboxing
+}
+~~~
+
+### 4.2 Unboxing
+Unboxing은 wrapper class를 그에 맞는 primitive type으로 자동적으로 바꿔주는 것을 말함
+~~~java
+public static int sumOfEven(List<Integer> integerList) 
+{
+    int sum = 0;
+    for (Integer i: integerList) {
+        if (i % 2 == 0)
+            sum += i;           //Integer to int
+    }
+    return sum;
+}
+~~~
+위의 예시에서 '%' 연산자나 '+=' 연산자는 Integer object에 적용되지 않기 때문에 해당 부분을 runtime에서 intValue() 메소드를 통해 int로 바꿔준 후에 계산함
+
+
+# 6. Java hashCode() and equals() – Contract, rules and best practices
+hashCode()와 equals() 메소드는 java object의 부모 class인 Object class에 정의되어 있다. 따라서 모든 java object들은 이 메소드들의 기본 구현을 상속한다.
+
+## 1) Usage of hashCode() and equals() Methods
+* equals(Object otherObject): 두 object가 같은지 확인하기 위해 사용한다. 기본적으로는 두 object의 object 참조를 비교한다. 두 object가 같은 메모리 주소에 저장되어 있을 때에만 두 object를 같다고 한다.
+* hashCode(): runtime에 object에 대한 고유한 정수 값을 반환한다. 기본적으로, (필수는 아니지만) heap에 있는 object의 메모리 주소 값을 통해 그 정수 값을 얻는다. 이 hashcode는 hashtable과 같은 자료구조에 object가 저장될 때 bucket 위치를 결정하는 데 사용된다.
+
+### 1.1 Contract between hashCode() and equals()
+
+
+
