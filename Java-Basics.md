@@ -302,6 +302,250 @@ hashCode()와 equals() 메소드는 java object의 부모 class인 Object class�
 * hashCode(): runtime에 object에 대한 고유한 정수 값을 반환한다. 기본적으로, (필수는 아니지만) heap에 있는 object의 메모리 주소 값을 통해 그 정수 값을 얻는다. 이 hashcode는 hashtable과 같은 자료구조에 object가 저장될 때 bucket 위치를 결정하는 데 사용된다.
 
 ### 1.1 Contract between hashCode() and equals()
+일반적으로 equals() 메소드를 override할 때마다 hashcode() 메소드를 override 해야 한다. 이는 '동일한 객체는 동일한 hash code를 가져야 한다'는 hashcode() 메소드의 일반 계약을 유지하기 위함이다.
+
+* Java 어플리케이션 실행 중 같은 object에 대해 두 번 이상 equals() 메소드를 호출한다면, equals() 메소드에서 사용하는 대상 object의 정보가 수정되지 않는 이상 hashcode() 메소드는 항상 같은 정수를 반환해야 한다. 이 정수는 어플리케이션의 실행마다 달라진다.
+* 두 object가 equals() 메소드에 의해 같은 object로 판명되면, 두 object에 대해 hashcode() 메소드를 호출했을 때 같은 정수 값을 반환해야 한다.
+* 두 object가 equals() 메소드에 의해 다른 object로 판명되었다고 해서 두 object에 대해 hashcode() 메소드를 호출했을 때 다른 정수 값을 반환해야 하는 것은 아니다. **그러나 unequal object에 대해 hashcode() 메소드가 다른 정수 값을 반환하는 것이 hash table의 성능을 개선하는 데는 도움이 된다.**  
+
+## 2) Override the default behavior of hashCode() and equals()
+### 2.1 Default Behavior
+~~~java
+public class Employee
+{
+    private Integer id;
+    private String firstname;
+    private String lastName;
+    private String department;
+ 
+    //Setters and Getters
+}
+~~~
+위의 코드에서는 Employee class를 정의했다. 다음에서 두 employee object를 비교해보자.
+~~~java
+public class EqualsTest {
+    public static void main(String[] args) {
+        Employee e1 = new Employee();
+        Employee e2 = new Employee();
+ 
+        e1.setId(100);
+        e2.setId(100);
+ 
+        System.out.println(e1.equals(e2));  //false
+    }
+}
+~~~
+위의 코드에서는 'false' 값을 반환할 것이다. 그러나 id가 같은 두 employee object를 다르다고 판단하는 것이 옳을까? 실제로는 true 값을 반환하는 것이 낫다.
+
+### 2.2 Should we override only equals() method?
+다음은 위의 잘못된 동작을 수정하기 위해 equals() 메소드를 override한 코드이다.
+~~~java
+public boolean equals(Object o) {
+    if(o == null)
+    {
+        return false;
+    }
+    if (o == this)
+    {
+        return true;
+    }
+    if (getClass() != o.getClass())
+    {
+        return false;
+    }
+     
+    Employee e = (Employee) o;
+    return (this.getId() == e.getId());
+}
+~~~
+위의 method를 Employee class에 추가하면, 위의 EqualsTest가 'true'를 반환할 것이다. 이게 다일까? 다음 코드를 보자.
+~~~java
+import java.util.HashSet;
+import java.util.Set;
+ 
+public class EqualsTest
+{
+    public static void main(String[] args)
+    {
+        Employee e1 = new Employee();
+        Employee e2 = new Employee();
+ 
+        e1.setId(100);
+        e2.setId(100);
+ 
+        //Prints 'true'
+        System.out.println(e1.equals(e2));
+ 
+        Set<Employee> employees = new HashSet<Employee>();
+        employees.add(e1);
+        employees.add(e2);
+         
+        System.out.println(employees);  //Prints two objects
+    }
+}
+~~~
+위의 class는 두 번째 print문에서 두 object를 출력한다. 만약 두 employee object가 equal이라면, Set에도 오직 하나의 object만 저장되어야 한다. 그래서 HashSet 안에는 하나의 instance만 있어야 한다. 그런데 왜 이러한 결과를 보였을까?
+
+### 2.3 Override hashCode() method also
+java docs에서 말하듯, equals() 메소드를 override 했으면 반드시 hashCode() 메소드도 override 해야 한다. 따라서 Employee class에는 다음 메소드를 추가해야 한다.
+~~~java
+@Override
+public int hashCode()
+{
+    final int PRIME = 31;
+    int result = 1;
+    result = PRIME * result + getId();
+    return result;
+}
+~~~
+이 메소드까지 Employee class에 추가하면, equalsTest에서도 하나의 instance만 출력할 것이다. 이를 통해 e1과 e2 사이의 동일함을 제대로 증명할 수 있다.
+
+## 3) Java hashCode() and equals() best practices
+1. hashCode()와 equals()를 만들 때는 항상 object의 같은 속성에 대해 만들어야 한다. 예컨대, 위의 예시에서는 employee id를 이용했다.
+2. equals() 메소드는 반드시 consistent 해야 한다. 즉, object가 수정되지 않는 한 항상 같은 값을 반환해야 한다.
+3. a.equals(b)가 true이면, a.hashCode() == b.hashCode()를 만족해야 한다.
+4. 둘 중 하나를 override 했으면, 다른 하나도 override 해야 한다.
+
+
+# 7. How to create immutable class in Java
+immutable class는 한 번 생성된 후에는 그 state가 바뀌지 않는 class를 말한다. 
+
+## 1) Rules to create immutable classes
+1. class 내의 모든 변경 가능한 속성에 대해 setter 메소드를 제공하면 안 된다. 
+2. 모든 field를 final, private하게 만든다. private으로 선언된 field는 class 밖에서 접근할 수 없고 final로 선언된 field는 실수로 그 값을 바꾸려고 할 때도 불가능하게 만들 수 있다.
+3. subclass가 메소드를 override하지 못하게 한다. 이를 위해서는 class를 final로 선언하면 되는데, final class는 extend 될 수가 없다.
+4. instance variable은 mutable일 수도, immutable일 수도 있다는 것을 항상 기억해야 한다. mutable object에 대해서는 내용을 복사해서 새로운 object에 넣고 이를 반환해야 한다. immutable variable은 추가 작업 없이도 바로 반환하면 된다.
+
+## 2) Java immutable class example
+~~~java
+import java.util.Date;
+ 
+/**
+* Always remember that your instance variables will be either mutable or immutable.
+* Identify them and return new objects with copied content for all mutable objects.
+* Immutable variables can be returned safely without extra effort.
+* */
+public final class ImmutableClass
+{
+ 
+    /**
+    * Integer class is immutable as it does not provide any setter to change its content
+    * */
+    private final Integer immutableField1;
+ 
+    /**
+    * String class is immutable as it also does not provide setter to change its content
+    * */
+    private final String immutableField2;
+ 
+    /**
+    * Date class is mutable as it provide setters to change various date/time parts
+    * */
+    private final Date mutableField;
+ 
+    //Default private constructor will ensure no unplanned construction of class
+    private ImmutableClass(Integer fld1, String fld2, Date date)
+    {
+        this.immutableField1 = fld1;
+        this.immutableField2 = fld2;
+        this.mutableField = new Date(date.getTime());
+    }
+ 
+    //Factory method to store object creation logic in single place
+    public static ImmutableClass createNewInstance(Integer fld1, String fld2, Date date)
+    {
+        return new ImmutableClass(fld1, fld2, date);
+    }
+ 
+    //Provide no setter methods
+ 
+    /**
+    * Integer class is immutable so we can return the instance variable as it is
+    * */
+    public Integer getImmutableField1() {
+        return immutableField1;
+    }
+ 
+    /**
+    * String class is also immutable so we can return the instance variable as it is
+    * */
+    public String getImmutableField2() {
+        return immutableField2;
+    }
+ 
+    /**
+    * Date class is mutable so we need a little care here.
+    * We should not return the reference of original instance variable.
+    * Instead a new Date object, with content copied to it, should be returned.
+    * */
+    public Date getMutableField() {
+        return new Date(mutableField.getTime());
+    }
+ 
+    @Override
+    public String toString() {
+        return immutableField1 +" - "+ immutableField2 +" - "+ mutableField;
+    }
+}
+~~~
+위의 class를 아래의 class에서 테스트해보자.
+~~~java
+class TestMain
+{
+    public static void main(String[] args)
+    {
+        ImmutableClass im = ImmutableClass.createNewInstance(100,"test", new Date());
+        System.out.println(im);
+        tryModification(im.getImmutableField1(),im.getImmutableField2(),im.getMutableField());
+        System.out.println(im);
+    }
+ 
+    private static void tryModification(Integer immutableField1, String immutableField2, Date mutableField)
+    {
+        immutableField1 = 10000;
+        immutableField2 = "test changed";
+        mutableField.setDate(10);
+    }
+}
+~~~
+위의 테스트 결과는 다음과 같다.
+~~~
+100 - test - Tue Oct 30 21:34:08 IST 2012
+100 - test - Tue Oct 30 21:34:08 IST 2012
+~~~
+위의 결과에서 볼 수 있듯이, reference를 이용해 instance variable을 바꿔도 그 값을 바꿀 수가 없기 때문에 class를 immutable이라고 할 수 있다.
+
+## 3) Immutable classes in JDK
+* String
+* Wrapper classes(Integer, Long, Double etc)
+* immutable collection classes(Collections.singletonMap() etc)
+* Java enums
+* java.util.Locale
+* java.util.UUID
+* java.lang.StackTraceElement
+
+## 4) Benefits of making a class immutable
+1. 만들고, 테스트하고, 사용하기 간단하다.
+2. 자동적으로 thread-safe이고 synchronization 이슈가 발생하지 않는다. 
+3. copy 생성자를 필요로 하지 않는다.
+4. hashCode()가 lazy initialization을 사용할 수 있게 해주고, 반환 값을 cache할 수 있게 해준다.
+5. 좋은 Map key, Set element를 만들어낸다. 이 object들은 collection에 있는 동안 state가 바뀌지 않기 때문
+
+
+# 8. Difference between 32-bit java vs. 64-bit java
+컴퓨터 구조에서, 64-bit computing은 datapath width, integer size, memory address width가 64bit인 프로세서를 사용한다는 것을 의미한다. 또한 64-bit CPU와 ALU 구조는 64bit 크기의 register, address bus, data bus를 기반으로 한다. 소프트웨어 관점에서, 64-bit computing은 64-bit의 가상 메모리 주소를 가지는 코드를 사용함을 의미한다. 
+## 1) Understanding 32-bit architecture in detail
+32-bit 운영체제에서는 RAM의 최대 용량은 4GB이다. 이는 단순히 32-bit 값으로는 더 많은 참조를 가질 수가 없기 때문이다.
+~~~
+2^32 = 4,294,967,296 i.e. roughly 4.29 GB
+~~~
+
+그래서 이론적으로 32-bit 시스템에서는 프로세스 하나 당 최대 4GB를 할당할 수 있다. 그러나 Windows에서 이를 불가능하게 하는 것은 process 주소 공간을 다루는 방법이다. Windows는 process 주소 공간을 반으로 나눈다. 첫 번째 반은 운영체제를 위한 것이고 나머지 반은 user process를 위한 것이다. 따라서 32-bit process는 2GB의 RAM만 사용할 수 있다. 더 안 좋은 것은, 주소 공간이 연속적이어야 한다는 것이고, 그래서 실제로는 Windows machine에서 사용할 수 있는 heap의 크기는 1.5-1.8GB인 게 대부분이다.
+
+## 2) How 64-bit architecture is different?
+32-bit 구조가 최대 4GB의 RAM을 사용할 수 있는 반면, 64-bit 구조는 이론적으로는 17.2 BILLION GB를 사용할 수 있다. 그러나 professional 또는 ultimate 버전에서 192GB 정도의 RAM을 사용할 수 있다. process 하나 당 사용할 수 있는 RAM 크기도 약 8TB의 가상 메모리에 접근할 수 있다.
+
+
 
 
 
